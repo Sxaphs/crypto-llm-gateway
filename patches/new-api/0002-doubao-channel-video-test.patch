@@ -1,0 +1,257 @@
+diff --git a/controller/channel-test.go b/controller/channel-test.go
+index 4c5a582..62a6feb 100644
+--- a/controller/channel-test.go
++++ b/controller/channel-test.go
+@@ -75,6 +75,9 @@ func testChannel(ctx context.Context, channel *model.Channel, testUserID int, te
+ 		ctx = context.Background()
+ 	}
+ 	tik := time.Now()
++	if channel.Type == constant.ChannelTypeDoubaoVideo {
++		return testDoubaoVideoChannel(ctx, channel, testModel)
++	}
+ 	var unsupportedTestChannelTypes = []int{
+ 		constant.ChannelTypeMidjourney,
+ 		constant.ChannelTypeMidjourneyPlus,
+diff --git a/controller/channel-test-doubao.go b/controller/channel-test-doubao.go
+new file mode 100644
+index 0000000..5a557b4
+--- /dev/null
++++ b/controller/channel-test-doubao.go
+@@ -0,0 +1,151 @@
++package controller
++
++import (
++	"bytes"
++	"context"
++	"fmt"
++	"io"
++	"net/http"
++	"strings"
++	"time"
++
++	"github.com/QuantumNous/new-api/common"
++	"github.com/QuantumNous/new-api/model"
++)
++
++const (
++	doubaoVideoTestMaxResponseBytes = 1 << 20
++	doubaoVideoTestTimeout          = 8 * time.Minute
++)
++
++type doubaoVideoTestTask struct {
++	ID      string `json:"id"`
++	Status  string `json:"status"`
++	Message string `json:"message"`
++	Content struct {
++		VideoURL string `json:"video_url"`
++	} `json:"content"`
++	Error struct {
++		Message string `json:"message"`
++	} `json:"error"`
++}
++
++func doubaoVideoTestRequest(ctx context.Context, method, url, key string, payload any) (*doubaoVideoTestTask, error) {
++	var body io.Reader
++	if payload != nil {
++		encoded, err := common.Marshal(payload)
++		if err != nil {
++			return nil, err
++		}
++		body = bytes.NewReader(encoded)
++	}
++	req, err := http.NewRequestWithContext(ctx, method, url, body)
++	if err != nil {
++		return nil, err
++	}
++	req.Header.Set("Accept", "application/json")
++	req.Header.Set("Content-Type", "application/json")
++	req.Header.Set("Authorization", "Bearer "+key)
++	client := &http.Client{Timeout: 30 * time.Second}
++	resp, err := client.Do(req)
++	if err != nil {
++		return nil, err
++	}
++	defer resp.Body.Close()
++	data, err := io.ReadAll(io.LimitReader(resp.Body, doubaoVideoTestMaxResponseBytes))
++	if err != nil {
++		return nil, err
++	}
++	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
++		message := strings.TrimSpace(string(data))
++		if len(message) > 500 {
++			message = message[:500]
++		}
++		return nil, fmt.Errorf("doubao video test upstream returned HTTP %d: %s", resp.StatusCode, message)
++	}
++	var task doubaoVideoTestTask
++	if err := common.Unmarshal(data, &task); err != nil {
++		return nil, fmt.Errorf("invalid doubao video test response: %w", err)
++	}
++	return &task, nil
++}
++
++func testDoubaoVideoChannel(ctx context.Context, channel *model.Channel, testModel string) testResult {
++	if channel == nil {
++		return testResult{localErr: fmt.Errorf("doubao video test channel is nil")}
++	}
++	testModel = strings.TrimSpace(testModel)
++	if testModel == "" && channel.TestModel != nil {
++		testModel = strings.TrimSpace(*channel.TestModel)
++	}
++	if testModel == "" {
++		if models := channel.GetModels(); len(models) > 0 {
++			testModel = strings.TrimSpace(models[0])
++		}
++	}
++	if testModel == "" {
++		return testResult{localErr: fmt.Errorf("doubao video test model is empty")}
++	}
++
++	upstreamModel := testModel
++	if rawMapping := strings.TrimSpace(channel.GetModelMapping()); rawMapping != "" {
++		mapping := map[string]string{}
++		if err := common.Unmarshal([]byte(rawMapping), &mapping); err != nil {
++			return testResult{localErr: fmt.Errorf("invalid doubao video test model mapping: %w", err)}
++		}
++		if mapped := strings.TrimSpace(mapping[testModel]); mapped != "" {
++			upstreamModel = mapped
++		}
++	}
++	baseURL := strings.TrimRight(strings.TrimSpace(channel.GetBaseURL()), "/")
++	if baseURL == "" {
++		return testResult{localErr: fmt.Errorf("doubao video test base URL is empty")}
++	}
++
++	submit, err := doubaoVideoTestRequest(ctx, http.MethodPost, baseURL+"/api/v3/contents/generations/tasks", channel.Key, map[string]any{
++		"model": upstreamModel,
++		"content": []map[string]any{
++			{"type": "text", "text": "A small red cube rotating on a white background."},
++		},
++		"duration":   5,
++		"resolution": "480p",
++	})
++	if err != nil {
++		return testResult{localErr: err}
++	}
++	if submit.ID == "" {
++		return testResult{localErr: fmt.Errorf("doubao video test submit response has no task id")}
++	}
++
++	deadline := time.Now().Add(doubaoVideoTestTimeout)
++	for {
++		task, err := doubaoVideoTestRequest(ctx, http.MethodGet, baseURL+"/api/v3/contents/generations/tasks/"+submit.ID, channel.Key, nil)
++		if err != nil {
++			return testResult{localErr: err}
++		}
++		switch strings.ToLower(task.Status) {
++		case "succeeded", "success", "completed":
++			if strings.TrimSpace(task.Content.VideoURL) == "" {
++				return testResult{localErr: fmt.Errorf("doubao video test succeeded but returned no video URL")}
++			}
++			return testResult{}
++		case "failed", "failure", "expired", "cancelled":
++			message := strings.TrimSpace(task.Error.Message)
++			if message == "" {
++				message = strings.TrimSpace(task.Message)
++			}
++			if message == "" {
++				message = task.Status
++			}
++			return testResult{localErr: fmt.Errorf("doubao video test failed: %s", message)}
++		}
++		if time.Now().After(deadline) {
++			return testResult{localErr: fmt.Errorf("doubao video test timed out after 8 minutes")}
++		}
++		select {
++		case <-ctx.Done():
++			return testResult{localErr: ctx.Err()}
++		case <-time.After(5 * time.Second):
++		}
++	}
++}
+diff --git a/controller/channel-test-doubao_test.go b/controller/channel-test-doubao_test.go
+new file mode 100644
+index 0000000..ef22e6a
+--- /dev/null
++++ b/controller/channel-test-doubao_test.go
+@@ -0,0 +1,80 @@
++package controller
++
++import (
++	"context"
++	"net/http"
++	"net/http/httptest"
++	"testing"
++
++	"github.com/QuantumNous/new-api/common"
++	"github.com/QuantumNous/new-api/model"
++	"github.com/stretchr/testify/assert"
++	"github.com/stretchr/testify/require"
++)
++
++func TestDoubaoVideoChannelSuccess(t *testing.T) {
++	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
++		require.Equal(t, "Bearer test-key", r.Header.Get("Authorization"))
++		w.Header().Set("Content-Type", "application/json")
++		switch r.Method {
++		case http.MethodPost:
++			require.Equal(t, "/api/v3/contents/generations/tasks", r.URL.Path)
++			var payload map[string]any
++			require.NoError(t, common.DecodeJson(r.Body, &payload))
++			assert.Equal(t, "dreamina-test-model", payload["model"])
++			assert.Equal(t, float64(5), payload["duration"])
++			assert.Equal(t, "480p", payload["resolution"])
++			_, _ = w.Write([]byte(`{"id":"task-test"}`))
++		case http.MethodGet:
++			require.Equal(t, "/api/v3/contents/generations/tasks/task-test", r.URL.Path)
++			_, _ = w.Write([]byte(`{"status":"succeeded","content":{"video_url":"https://example.com/video.mp4"}}`))
++		default:
++			w.WriteHeader(http.StatusMethodNotAllowed)
++		}
++	}))
++	defer server.Close()
++
++	mapping := `{"public-model":"dreamina-test-model"}`
++	result := testDoubaoVideoChannel(context.Background(), &model.Channel{
++		BaseURL:      &server.URL,
++		Key:          "test-key",
++		Models:       "public-model",
++		ModelMapping: &mapping,
++	}, "")
++	require.NoError(t, result.localErr)
++}
++
++func TestDoubaoVideoChannelUpstreamFailure(t *testing.T) {
++	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
++		w.WriteHeader(http.StatusForbidden)
++		_, _ = w.Write([]byte(`{"error":{"message":"access denied"}}`))
++	}))
++	defer server.Close()
++
++	result := testDoubaoVideoChannel(context.Background(), &model.Channel{
++		BaseURL: &server.URL,
++		Key:     "test-key",
++		Models:  "public-model",
++	}, "public-model")
++	require.Error(t, result.localErr)
++	assert.Contains(t, result.localErr.Error(), "HTTP 403")
++}
++
++func TestDoubaoVideoChannelRequiresVideoURL(t *testing.T) {
++	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
++		if r.Method == http.MethodPost {
++			_, _ = w.Write([]byte(`{"id":"task-test"}`))
++			return
++		}
++		_, _ = w.Write([]byte(`{"status":"succeeded","content":{}}`))
++	}))
++	defer server.Close()
++
++	result := testDoubaoVideoChannel(context.Background(), &model.Channel{
++		BaseURL: &server.URL,
++		Key:     "test-key",
++		Models:  "public-model",
++	}, "public-model")
++	require.Error(t, result.localErr)
++	assert.Contains(t, result.localErr.Error(), "no video URL")
++}

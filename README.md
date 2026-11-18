@@ -6,6 +6,8 @@
 
 **第一次部署请直接阅读：[傻瓜式新手部署与使用指南](docs/新手部署与使用指南.md)。** 其中包含 Windows/Docker/WSL、代理、本地域名、证书、管理员、收款地址、GMPay、充值、API 池、验收和常见报错的逐步操作。
 
+hiflow 的 Seedance 模型映射、真实视频验收、页面测试补丁及文本渠道权限说明见：[hiflow Seedance 接入与测试](docs/hiflow-seedance接入与测试.md)。
+
 ## 架构
 
 ```text

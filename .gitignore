@@ -18,8 +18,9 @@ docker-compose.local.yml
 # 构建/运行产物
 *.log
 
-# 本地缓存/校验用源码克隆
+# 本地缓存/校验用源码克隆与临时调研
 .cache/
+research/
 
 # Python 产物
 .venv/

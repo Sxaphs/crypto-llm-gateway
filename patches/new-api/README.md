@@ -72,6 +72,24 @@ go test ./controller ./model
 
 本机 Windows 实测：`model` 全量通过；补丁相关的 `controller` / `model` 定向测试均通过。全量 `controller` 在上游多组 SQLite 测试的 `TempDir RemoveAll` 清理阶段因 `audit.db` 文件仍被占用而失败；没有通过修改这些无关上游测试来规避。部署到 Linux/Docker 后应再跑上述全量命令。
 
+## Doubao 渠道真实视频测试补丁
+
+补丁：`0002-doubao-channel-video-test.patch`，在 0001 之后应用。
+
+- `controller/channel-test.go`：仅对 `ChannelTypeDoubaoVideo` 增加专用测试分支，其它渠道的测试逻辑不变。
+- `controller/channel-test-doubao.go`：读取渠道 Base URL、Key、测试模型及现有 JSON 模型映射，向上游 `/api/v3/contents/generations/tasks` 提交 5 秒、480p 的安全测试视频，每 5 秒轮询，最长 8 分钟。只有任务成功且返回非空 `content.video_url` 才算通过；上游错误、终态失败、超时或缺 URL 均失败。单次 HTTP 请求限时 30 秒，响应限制 1 MiB，日志和文档不得输出密钥或完整签名视频 URL。
+- `controller/channel-test-doubao_test.go`：用本地 `httptest.Server` 覆盖模型映射、成功、HTTP 403 和缺少视频 URL，不访问外网。
+
+**每次点击页面的“测试”都会创建一条真实上游视频任务并产生费用。** 此补丁只扩展管理员的渠道测试，不改变生产任务的官方 Doubao 插件调用、模型映射或计费链路。
+
+构建时会依次应用 0001 和 0002。测试命令：
+
+```bash
+go test ./controller
+docker compose build new-api
+docker compose up -d new-api
+```
+
 ## 许可
 
 上游及修改后程序均使用 AGPLv3，署名和许可文件保留。详见 `AGPLv3-NOTICE.md`。

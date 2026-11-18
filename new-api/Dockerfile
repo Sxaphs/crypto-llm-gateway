@@ -10,8 +10,11 @@ WORKDIR /src
 RUN git clone --depth 1 --branch "${UPSTREAM_TAG}" https://github.com/QuantumNous/new-api.git . \
     && test "$(git rev-parse HEAD)" = "${UPSTREAM_COMMIT}"
 COPY patches/new-api/0001-exact-gmpay-settlement.patch /tmp/exact-gmpay-settlement.patch
+COPY patches/new-api/0002-doubao-channel-video-test.patch /tmp/doubao-channel-video-test.patch
 RUN git apply --check --whitespace=error-all /tmp/exact-gmpay-settlement.patch \
-    && git apply --whitespace=error-all /tmp/exact-gmpay-settlement.patch
+    && git apply --whitespace=error-all /tmp/exact-gmpay-settlement.patch \
+    && git apply --check --whitespace=error-all /tmp/doubao-channel-video-test.patch \
+    && git apply --whitespace=error-all /tmp/doubao-channel-video-test.patch
 
 # The following stages mirror the upstream v1.0.0-rc.49 Dockerfile.
 FROM oven/bun:1.4.4@sha256:1d22548f177f4ff38e0c15baa3c2c46c6c2060ba2d1bc573bb4720b407548f1d AS builder
