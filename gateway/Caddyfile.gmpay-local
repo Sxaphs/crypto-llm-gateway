@@ -1,0 +1,13 @@
+# 仅供本机使用，Docker 端口必须绑定 127.0.0.1:13004。
+{
+	admin off
+	auto_https off
+}
+:13004 {
+	@other not host 127.0.0.1
+	respond @other 403
+	header X-Frame-Options DENY
+	reverse_proxy epusdt:8000 {
+		header_down -WWW-Authenticate
+	}
+}

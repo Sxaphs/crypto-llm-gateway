@@ -11,7 +11,7 @@
 # 公网用户站：New API + adapter 下单入口。
 {$SITE_DOMAIN} {
 	@blocked {
-		path /admin* /payments* /callbacks*
+		path /admin* /payments* /callbacks* /api/admin/supply*
 		path /api/option* /api/custom-oauth-provider* /api/performance* /api/ratio_sync* /api/plugin* /api/redemption* /api/subscription/admin* /api/system-task* /api/system-info* /api/channel* /api/authz* /api/group* /api/prefill_group* /api/vendors* /api/deployments* /api/models/*
 		path /api/status/test /api/task_plugin_options
 		path /api/user /api/user/ /api/user/topup/complete /api/user/search /api/user/manage /api/user/2fa/stats
@@ -37,7 +37,7 @@
 	# 回调仅允许 adapter 固定容器地址；公网来源不能调用。
 	@epay_notify_denied {
 		path /api/user/epay/notify
-		not remote_ip 172.30.250.30
+		not remote_ip 172.28.250.30
 	}
 	handle @epay_notify_denied {
 		respond 403
@@ -68,7 +68,7 @@
 http://gateway {
 	@notify_denied {
 		path /api/user/epay/notify
-		not remote_ip 172.30.250.30
+		not remote_ip 172.28.250.30
 	}
 	handle @notify_denied {
 		respond 403
@@ -95,16 +95,42 @@ http://gateway {
 }
 
 # epusdt 管理页面 Basic Auth；管理 API 保留其 JWT 鉴权。
-{$EPUSDT_ADMIN_DOMAIN} {
+{$EPUSDT_ADMIN_DOMAIN}, gmpay.localhost {
 	# 登录后前端会携带 Bearer 请求公共配置；这些 API 不能落入 Basic Auth。
 	@epusdt_api path /admin/api/* /payments/* /pay/*
 	handle @epusdt_api {
-		reverse_proxy epusdt:8000
+		reverse_proxy epusdt:8000 {
+			header_down -WWW-Authenticate
+		}
+	}
+	# PWA 后台请求不一定携带 Basic 凭据；仅允许公开的静态资源。
+	@pwa {
+		method GET HEAD
+		path /manifest.webmanifest /sw.js /registerSW.js /workbox-*.js /favicon.ico /favicon-*.png /apple-touch-icon.png /pwa-*.png /assets/* /images/*
+	}
+	handle @pwa {
+		reverse_proxy epusdt:8000 {
+			header_up -Authorization
+		}
 	}
 	handle {
 		basic_auth {
 			admin {$ADMIN_BASIC_AUTH_HASH}
 		}
-		reverse_proxy epusdt:8000
+		reverse_proxy epusdt:8000 {
+			header_up -Authorization
+		}
+	}
+	# 非页面请求认证失败仍拒绝访问，但不要让浏览器反复弹出登录框。
+	handle_errors {
+		@background {
+			expression `{err.status_code} == 401`
+			header Sec-Fetch-Dest *
+			not header Sec-Fetch-Dest document
+		}
+		handle @background {
+			header -WWW-Authenticate
+			respond 401
+		}
 	}
 }
