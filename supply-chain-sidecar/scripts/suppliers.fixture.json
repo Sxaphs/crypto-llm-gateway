@@ -1,0 +1,1 @@
+{"suppliers":{"mock":{"api_base":"http://mock-upstream:8000/v1","api_key_env":"MOCK_API_KEY","api_format":"openai","models":["claude-sonnet-4-5","claude-haiku-4-5"]}}}

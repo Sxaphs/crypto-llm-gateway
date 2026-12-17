@@ -1,0 +1,359 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<title>供应商管理 · 模型供应链</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f6fa;color:#18293e;font:14px/1.6 system-ui,'Microsoft YaHei',sans-serif;font-variant-numeric:tabular-nums;--line:#dfe6ee;--accent:#08766e}aside{position:fixed;inset:0 auto 0 0;width:218px;background:#12243a;color:white;padding:26px 16px;display:flex;flex-direction:column;overflow:auto}.brand,nav button,.row,header,.tools,footer{display:flex;align-items:center;gap:10px}.brand{padding:0 8px;font-size:18px;font-weight:700}.brand small{display:block;font:10px/1.7 system-ui;letter-spacing:2px;color:#a0b5ca}.brand svg{width:36px;height:36px;color:#61dbc6}svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round;flex:none}nav{margin-top:40px}button,input,select,textarea{font:inherit;color:inherit;background:white;border:1px solid #ced9e4;border-radius:7px;padding:8px 12px;min-width:0}button{cursor:pointer;white-space:nowrap;font-weight:550}button:hover:not(:disabled){background:#edf5f6;border-color:#87bab7}button:disabled{opacity:.5;cursor:not-allowed}button.primary{background:var(--accent);color:white;border-color:transparent}button.primary:hover:not(:disabled){background:#045d58}button.danger{background:#b53737}nav button{width:100%;padding:12px 16px;border:0;background:none;color:#c3d1e0;margin:4px 0;gap:14px}nav button:hover:not(:disabled){background:#213751}nav button[aria-current]{background:#245052;color:#8af1da}aside p{margin:auto 10px 0;padding-top:24px;color:#a8bdcf;font-size:12px}main{margin-left:218px}header{background:white;border-bottom:1px solid var(--line);padding:16px 3vw;flex-wrap:wrap}header strong{margin-right:auto}.wrap{max-width:1560px;margin:auto;padding:30px 3vw}.row,.tools,footer{flex-wrap:wrap}.push{margin-right:auto}h1,h2,p{margin:0}h1{font-size:26px;letter-spacing:.5px}h2{font-size:17px}p,small,.muted{color:#5b6d81}small{font-size:12px}#notice:not(:empty),#error:not(:empty){margin:16px 0;padding:10px 15px;border-radius:8px;background:#def4ef;color:#075e57}#notice.bad,#error:not(:empty){color:#9c3328;background:#fff0eb}.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin:24px 0}.card,article{border:1px solid var(--line);background:white;border-radius:12px;box-shadow:0 3px 8px #19325204;min-width:0}.card{padding:18px 20px;color:#526479}.card svg{color:var(--accent);margin-left:auto}.card b{display:block;color:#142943;font-size:28px;margin-top:6px;overflow-wrap:anywhere}.tools,footer{padding:18px 20px}.tools input{width:230px;max-width:100%}.scroll{overflow:auto}table{border-collapse:collapse;width:100%;text-align:left;font-size:13px}th,td{border-block:1px solid #e9eef4;padding:14px 16px;overflow-wrap:anywhere;min-width:92px}th{white-space:nowrap;background:#f6f8fb;font-weight:550;color:#526479}td:first-child{min-width:145px;font-weight:600}td small{display:block;font-weight:400}tbody tr:hover{background:#f9fcfc}.tag{display:inline-block;white-space:nowrap;font-size:12px;border-radius:6px;background:#edf1f7;padding:3px 9px;color:#516077}.ok{background:#dff6ee;color:#086952}.warn{background:#fff1d9;color:#8d5209}.actions{display:flex;gap:5px;flex-wrap:wrap;min-width:112px}.actions button{padding:5px 8px;font-size:13px;color:#076b66;border-color:transparent;background:#eef8f6}.empty{text-align:center;padding:58px 20px;border-top:1px solid var(--line)}.empty svg{width:40px;height:40px;color:#7291a8}.empty p{margin:8px auto 20px}.empty input{width:310px;max-width:100%}.empty form{justify-content:center}footer{font-size:13px}dialog{width:min(644px,96vw);border:0;padding:0;border-radius:14px;color:inherit;max-height:92dvh}dialog::backdrop{background:#10253a80}dialog h2{padding:20px 24px;border-bottom:1px solid var(--line)}#fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:15px;padding:20px 24px;overflow-wrap:anywhere}.wide{grid-column:1/-1}label{font-size:13px;font-weight:550}label :is(input:not([type=checkbox]),select,textarea){display:block;width:100%;margin-top:5px;font-weight:400}input[type=checkbox]{accent-color:var(--accent);vertical-align:middle;width:17px;height:17px}dialog footer{position:sticky;bottom:0;background:white;border-top:1px solid var(--line);justify-content:flex-end}#error:not(:empty){margin:0;width:100%}:focus-visible{outline:3px solid #47b4b7;outline-offset:2px}[hidden]{display:none!important}
+@media(max-width:1050px){aside{position:static;width:100%;padding:14px}.brand small,aside p{display:none}.brand svg{width:26px;height:26px}nav{display:flex;overflow:auto;margin-top:10px}nav button{padding:10px;gap:6px;margin:0}main{margin:0}.wrap{padding:20px 15px}}
+@media(max-width:700px){header strong{display:none}header{gap:6px;padding:12px}#session{margin-right:auto;font-size:12px}button{padding:9px 10px}.stats{grid-template-columns:1fr 1fr;gap:10px;margin:16px 0}.card{padding:12px}.card b{font-size:23px}.wrap>.row .push{width:100%}.tools{padding:14px}.tools h2,.tools input{width:100%}.tools select{flex:1}thead{display:none}table,tbody,tr,td{display:block}tr{border-top:1px solid var(--line);padding:10px 14px}td{display:grid;grid-template-columns:84px minmax(0,1fr);gap:8px;padding:6px 0;border:0}td:before{content:attr(data-label);color:#687b90;font-weight:400}.actions button{padding:9px 12px}#fields{grid-template-columns:1fr;padding:16px}input,select,textarea,label input{font-size:16px}.empty{padding:34px 12px}h1{font-size:22px}}
+.pricing{border-top:1px solid var(--line);padding-top:14px;min-width:0}.pricing .row,.quote{margin-top:10px}.pricing select,.pricing input{max-width:100%;min-width:0;flex:1}.pricing select{flex-basis:145px}.pricing details{padding:10px;border:1px solid var(--line);border-radius:8px;margin-top:12px}.pricing summary{cursor:pointer;font-weight:600;color:var(--accent)}.quote{background:#f6f8fb;border-radius:8px;padding:10px}.rates{display:grid;grid-template-columns:minmax(0,1.35fr) repeat(2,minmax(0,1fr));gap:6px;align-items:center;margin:10px 0;font-size:13px}.rates input{width:100%;padding:6px 4px}.loss{color:#aa3025;font-weight:600}.pricing output{display:block;line-height:1.9}.pricing .loss input{border-color:#d88b81}
+</style></head><body>
+<aside><div class="brand"><svg viewBox="0 0 24 24"><path d="M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg><div>模型供应链<small>SUPPLY CONSOLE</small></div></div><nav aria-label="工作区"></nav><p>运营管理 / 同源 API<br>令牌仅在当前页面有效</p></aside>
+<main><header><strong>运营工作台</strong><span id="session" class="muted"></span><button id="refresh">刷新</button><button id="publish" class="primary">发布配置</button><button id="logout">退出</button></header>
+<div class="wrap"><div class="row"><div class="push"><h1></h1><p id="desc"></p></div><div class="row" id="add"></div></div>
+<div role="status" id="notice"></div><div class="stats"></div>
+<article><div class="tools"><h2 class="push" id="listTitle"></h2><input type="search" id="search" autocomplete="off" aria-label="搜索列表"><select id="purpose" aria-label="筛选用途"></select><select id="tier" aria-label="筛选质量等级"></select><select id="state" aria-label="筛选状态"><option value="">全部状态</option><option value="on">已启用</option><option value="off">已停用</option></select></div><div id="list"></div><footer id="pager"></footer></article></div></main>
+<dialog aria-labelledby="title"><form id="editor" autocomplete="off"><h2 id="title"></h2><div id="fields"></div><footer><div id="error" role="alert"></div><button type="button" id="cancel">取消</button><button id="save" class="primary">确认</button></footer></form></dialog>
+<script>
+(()=>{
+'use strict';
+const $=s=>document.querySelector(s), dialog=$('dialog'), fields=$('#fields'), search=$('#search'), filters=[$('#purpose'),$('#tier'),$('#state')];
+const pages=[['供应商','管理上游接入地址、接口协议及关联 Key。','M3 21h18M5 21V4h10v17M15 9h5v12M9 8h2M9 12h2M9 16h2'],['Key 管理','用途与质量等级独立配置。Coding 禁止批测。','M14 13a6 6 0 1 0-3-3L2 19v3h5v-3h3v-3zM17 7h.1'],['模型与路由','按模型查看配置映射，不代表实际流量或线上发布状态。','M4 4h6v6H4zM14 14h6v6h-6zM7 10v7h7M14 4h6v6h-6zM10 7h4'],['预算与价格','按 UTC 日统计，单位美元。成功业务是账本占用的一部分，缺少用量时可能为估算；占用还含预留、失败和未确认请求。可用余额已扣累计占用，编辑时填写扣除业务前的余额基数。输入、输出价格为美元 / 百万 token。','M3 6h18v14H3zM3 6l14-3v3M21 11h-7v5h7'],['健康检查','仅手动探测。结果保留至退出，非实时可用性监控。','M2 12h5l3-8 4 16 3-8h5'],['操作审计','仅显示可识别的事件、时间和结果，不展示原始日志。','M6 3h12v18H6zM9 8h6M9 12h6M9 16h4']];
+const purposes={coding:'Coding',distill:'蒸馏',lab:'实验'}, tiers={vip:'VIP',official:'官方',lab:'实验级'},formats={openai:'OpenAI',anthropic:'Anthropic',gemini:'Gemini'};
+let token='',data=null,view=0,page=1,busy=false,stamp='',stale=false,controller,epoch=0;
+const checks=new Map(),size=20;
+function el(tag,text,cls){const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n}
+function icon(i){const ns='http://www.w3.org/2000/svg',s=document.createElementNS(ns,'svg'),p=document.createElementNS(ns,'path');s.setAttribute('viewBox','0 0 24 24');s.setAttribute('aria-hidden','true');p.setAttribute('d',pages[i][2]);s.append(p);return s}
+function btn(text,fn,cls,disabled=false){const b=el('button',text,cls);b.type='button';b.onclick=fn;b.disabled=disabled;return b}
+function options(n,obj,first){if(first)n.add(new Option(first,''));for(const [v,t] of Object.entries(obj))n.add(new Option(t,v))}
+options(filters[0],purposes,'全部用途');options(filters[1],tiers,'全部等级');
+pages.forEach(([name],i)=>{const b=btn(name,()=>go(i));b.prepend(icon(i));$('nav').append(b)});
+function go(i,q=''){view=i;page=1;search.value=q;filters.forEach(n=>n.value='');render()}
+for(const n of [search,...filters])n.oninput=()=>{page=1;rows()};
+function message(t='',bad=false){$('#notice').textContent=t;$('#notice').className=bad?'bad':''}
+function close(){dialog.close();fields.replaceChildren();$('#editor').onsubmit=null;$('#error').textContent=''}
+function logout(){epoch++;controller?.abort();busy=false;token='';data=null;checks.clear();stamp='';stale=false;close();message();go(0)}
+$('#logout').onclick=logout;window.addEventListener('pagehide',logout);
+const clean=v=>typeof v==='string'&&v&&!/(?:sk-|AIza|Bearer\s|api[_-]?key[=:]|[\w-]{50,})/i.test(v)&&!(token&&v.includes(token))?v:'—';
+function origin(v){try{const u=new URL(v);if(/^https:\/\/[^\s/?#@\\]+\/?$/i.test(v)&&u.protocol==='https:'&&!u.username&&!u.password)return u.origin}catch{}return ''}
+const label=(o,k)=>Object.hasOwn(o,k)?o[k]:'未知';
+const money=v=>Number.isFinite(v)?'$'+v.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:10}):'—';
+const date=v=>v&&Number.isFinite(Date.parse(v))?new Date(v).toLocaleString('zh-CN',{hour12:false}):'—';
+const fail={401:'令牌无效或已过期，请重新连接。',403:'没有操作权限。',404:'资源不存在，请刷新。',409:'配置冲突，请刷新后核对。',422:'字段校验失败，请检查配置。',400:'请求参数有误，请检查输入。',429:'请求过于频繁，请稍后再试。'};
+async function request(path,method='GET',body){
+ controller=new AbortController();const current=controller,timer=setTimeout(()=>current.abort(),30000);
+ try{
+  if(bridge)return await bridge(path,method,body,current.signal);
+  const r=await fetch('/api/'+path,{method,mode:'same-origin',redirect:'error',cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer',signal:current.signal,headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});
+  if(!r.ok)throw r.status;
+  const text=await r.text();return text?JSON.parse(text):{};
+ }finally{clearTimeout(timer)}
+}
+async function run(path='overview',method='GET',body,key){
+ if(busy||(!token&&!bridge))return;
+ const id=epoch,write=method!=='GET',probe=path.endsWith('/probe'),discover=path.endsWith('/discover');let saved=false,summary='';
+ busy=true;message('正在处理…');$('article').inert=true;$('#add').inert=true;$('#refresh').disabled=$('#publish').disabled=true;$('#editor').inert=true;
+ try{
+  if(write){
+   const result=await request(path,method,body);if(id!==epoch)return;
+   if(probe){const ok=result?.ok??result?.healthy??result?.success;checks.set(key.id,[ok===true?'探测通过':ok===false?'探测失败':'已请求，结果未知',new Date().toLocaleTimeString()])}
+   else if(result?.ok===false||result?.success===false)throw 400;
+   if(method==='PATCH')checks.delete(key.id);
+   saved=true;close();summary=probe?checks.get(key.id)[0]:discover?'已请求模型发现':path==='publish'?'已提交发布':'配置已保存';
+   if(path==='publish'){
+    const sync=result?.channel_sync;
+    summary=sync?.status==='ok'?`已发布，渠道新增 ${sync.created||0}、更新 ${sync.updated||0}、停用 ${sync.disabled||0}、未变 ${sync.unchanged||0}`:!bridge?'仅发布至路由层，未同步 New API 渠道。':`路由已发布，渠道${sync?.status==='skipped'?'跳过同步':'同步失败'}：${clean(sync?.reason)}。请检查后重新发布。`;
+   }
+   if(discover){
+    stale=false;message('已获取模型列表，确认选择后才会保存。');
+    selectModels(key,result?.models||[]);return
+   }
+  }
+  const d=await request('overview');if(id!==epoch)return;
+  if(!Array.isArray(d?.audit)||![d.suppliers,d.keys].every(a=>Array.isArray(a)&&a.every(x=>x&&['number','string'].includes(typeof x.id)&&String(x.id)&&!['.','..'].includes(String(x.id)))))throw 0;
+  const pick=(x,keys)=>Object.fromEntries(keys.split(' ').map(k=>[k,x[k]]));
+  data={suppliers:d.suppliers.map(x=>pick(x,'id name base_url api_format enabled')),keys:d.keys.map(x=>({...pick(x,'id supplier_id name purpose tier resource enabled max_parallel rpm tpm allow_probe allow_batch expires_at daily_budget balance input_price output_price'),price_plans:x.price_plans??{},metrics:pick(x.metrics||{},'purchase_nano sale_nano cache_read input write_5m write_1h'),models:Array.isArray(x.models)?x.models.filter(m=>typeof m==='string'):[]})),audit:d.audit.map(auditRow)};
+  data.ledger=d.ledger_status;
+  data.costs=new Map((d.monitoring||[]).map(m=>[m.key_id,pick(m,'business_cost_today business_cost_total runtime_cost_today runtime_cost_total probe_cost_today remaining_balance remaining_daily_budget')]));
+  data.warnings=new Map();
+  for(const a of d.alerts||[]){const codes=data.warnings.get(a.key_id)||new Set();codes.add(a.code);data.warnings.set(a.key_id,codes)}
+  stale=false;stamp=new Date().toLocaleTimeString();message(summary);
+ }catch(e){
+  if(id!==epoch)return;
+  if(e===401){logout();message(fail[401],true);return}
+  const t=(probe||discover)&&e===403?'请求被拒绝，请刷新后核对 Key 探测授权、所选模型、余额和日预算。':(probe||discover)&&e===502?'上游检查失败，请核对接口协议、模型和上游权限。':fail[e]||'请求异常，请刷新核对结果，避免重复提交。';
+  if(!data)token='';else if(saved||!write)stale=true;
+  if(probe&&!saved)checks.set(key.id,['请求失败',new Date().toLocaleTimeString()]);
+  message(saved?summary+'，但刷新失败。请手动刷新。':t,true);if(dialog.open)$('#error').textContent=t;
+ }finally{if(id===epoch){busy=false;$('article').inert=$('#add').inert=$('#editor').inert=false;render()}else if(!busy)$('article').inert=$('#add').inert=$('#editor').inert=false}
+}
+$('#refresh').onclick=()=>run();$('#publish').onclick=()=>confirmAction('发布配置','将当前配置提交发布，可能影响线上路由。确认继续？','publish');
+function auditRow(a){const action=String(a?.action??a?.event??a?.type??'').toLowerCase().replace(/[.:_-]/g,' ');
+ const known={'create supplier':'新增供应商','supplier create':'新增供应商','create key':'新增 Key','key create':'新增 Key','key update':'修改 Key','update key':'修改 Key','key rotate':'轮换 Key','key enable':'启用 Key','key disable':'停用 Key','key probe':'健康探测','probe':'健康探测','discover':'发现模型','key discover':'发现模型','publish':'发布配置','config publish':'发布配置'};
+ return [date(a?.created_at??a?.timestamp??a?.time??a?.ts),Object.hasOwn(known,action)?known[action]:'其他事件',a?.ok===true||['ok','success'].includes(a?.status)?'成功':a?.ok===false||['failed','error'].includes(a?.status)?'失败':'—']}
+function render(){
+ const [name,desc]=pages[view];$('h1').textContent=name;$('#desc').textContent=desc;$('#listTitle').textContent=['供应商列表','Key 列表','路由映射','费用明细','探测记录','审计事件'][view];
+ [...$('nav').children].forEach((b,i)=>i===view?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));
+ $('#session').textContent=data?(stale?'数据待刷新 · ':'已同步 · ')+stamp:'未连接';$('#logout').hidden=$('#refresh').hidden=$('#publish').hidden=!data;$('#refresh').disabled=false;$('#publish').disabled=stale;
+ const s=data?.suppliers||[],k=data?.keys||[],budget=k.filter(x=>Number.isFinite(x.daily_budget));
+ $('.stats').replaceChildren();for(const [i,t,v] of [[0,'供应商',s.length],[1,'已启用 Key',k.filter(x=>x.enabled).length+' / '+k.length],[2,'已配模型',new Set(k.flatMap(x=>x.models)).size],[3,'已设日预算合计',budget.length?money(budget.reduce((a,x)=>a+x.daily_budget,0)):'—']]){const c=el('div',null,'card'),r=el('div',t,'row');r.append(icon(i));c.append(r,el('b',data?v:'—'));$('.stats').append(c)}
+ $('#add').replaceChildren();if(data&&!stale&&view!==5)$('#add').append(btn('＋ 新增供应商',supplierForm),btn('＋ 新增 Key',()=>keyForm(),'primary',!s.length));
+ $('.tools').hidden=!data;filters[0].hidden=filters[1].hidden=!view||view===5;filters[2].hidden=view===5;search.placeholder=['搜索名称、地址或协议','搜索 Key、供应商或模型','搜索模型、供应商或 Key','搜索 Key 或供应商','搜索 Key 或供应商','搜索时间、事件或结果'][view];rows()
+}
+function empty(title,hint){const n=el('div',null,'empty');n.append(icon(view),el('h2',title),el('p',hint));$('#list').replaceChildren(n);return n}
+function login(){const n=empty('连接管理服务','输入管理令牌以加载数据。刷新或退出后需重新输入。'),f=el('form',null,'row'),i=el('input');i.type='password';i.autocomplete='new-password';i.placeholder='管理令牌';i.setAttribute('aria-label','管理令牌');i.required=true;f.append(i,el('button','连接工作台','primary'));n.append(f);f.onsubmit=e=>{e.preventDefault();if(!/^\S+$/.test(i.value.trim()))return message('请输入有效令牌。',true);token=i.value.trim();i.value='';run()}}
+const tag=(t,c='')=>el('span',t,'tag '+c),status=x=>x.enabled?tag('已启用','ok'):tag('已停用');
+function stack(a,b){const d=el('div',a);d.append(el('small',b));return d}
+function actions(...buttons){const d=el('div',null,'actions');if(!stale)d.append(...buttons);else d.textContent='请刷新';return d}
+const endpoint=k=>'keys/'+encodeURIComponent(k.id);
+function rows(){
+ const list=$('#list'),pager=$('#pager');pager.replaceChildren();if(!data)return login();
+ const {suppliers,keys,audit}=data,byId=new Map(suppliers.map(s=>[String(s.id),s])),counts=new Map();for(const k of keys)counts.set(String(k.supplier_id),(counts.get(String(k.supplier_id))||0)+1);
+ const headings=['供应商|接入地址|接口协议|状态|关联 Key|操作','Key / 供应商|用途|质量等级|状态|模型数|并发 / RPM / TPM|操作','模型|Key / 供应商|用途|质量等级|配置状态|批测|操作','Key / 供应商|采购（估算）|销售（估算）|毛利润（估算）|缓存命中率（估算）|今日成功业务|今日账本占用|今日探测|今日可用|可用余额|预警|输入 / 输出价|到期时间|操作','Key / 供应商|状态|探测权限|到期时间|本次会话|操作','时间|事件|结果'][view].split('|');
+ const q=search.value.trim().toLowerCase(),[purpose,tier,state]=filters.map(n=>n.value);
+ const all=view===5?audit:view===0?suppliers:view===2?keys.flatMap(k=>k.models.map(model=>({k,model}))):keys;
+ const items=all.filter(x=>{if(view===5)return x.join(' ').includes(q);const k=x.k||x,s=view?byId.get(String(k.supplier_id)):k;
+ return (!state||!!k.enabled===(state==='on'))&&(!view||(!purpose||purpose===k.purpose)&&(!tier||tier===k.tier))&&[clean(k.name),clean(s?.name),view===0?origin(s.base_url)+' '+label(formats,s.api_format):view===2?clean(x.model):k.models.map(clean).join(' ')].join(' ').toLowerCase().includes(q)});
+ if(!items.length){if(all.length)empty('没有匹配项','请调整关键词或筛选条件。').append(btn('清空筛选',()=>go(view)));else empty(['暂无供应商','暂无 Key','暂无模型映射','暂无预算记录','暂无可检查的 Key','暂无审计事件'][view],view===5?'服务端尚未返回记录。':!suppliers.length?'请先新增供应商。':view===2&&keys.length?'在 Key 管理中发现或配置模型。':'新增 Key 后在此查看。');return}
+ const total=Math.ceil(items.length/size);page=Math.min(page,total);const wrap=el('div',null,'scroll'),table=el('table'),head=table.createTHead().insertRow(),tbody=table.createTBody();headings.forEach(t=>head.append(el('th',t)));
+ for(const x of items.slice((page-1)*size,page*size)){
+  let cells;if(view===5)cells=x;else if(!view){cells=[clean(x.name),origin(x.base_url)||'地址无效',label(formats,x.api_format),status(x),counts.get(String(x.id))||0,actions(btn('新增 Key',()=>keyForm(null,x)),btn('查看 Key',()=>go(1,clean(x.name))))]}
+  else{const k=x.k||x,s=byId.get(String(k.supplier_id)),name=stack(clean(k.name),[clean(s?.name),k.resource&&clean(k.resource)].filter(Boolean).join(' · ')),use=label(purposes,k.purpose),level=label(tiers,k.tier),edit=btn('编辑',()=>keyForm(k)),expired=k.expires_at&&Date.parse(k.expires_at)<=Date.now(),expiry=expired?tag('已过期','warn'):date(k.expires_at),url=endpoint(k),check=checks.get(k.id);
+   const pricing=btn('模型定价',()=>openPricing(k,x.model));
+   const discover=btn('发现模型',()=>checkAction(k,s,false));
+   if(view===1){const toggle=k.enabled?'停用':'启用';cells=[name,use,tag(level),status(k),k.models.length,[k.max_parallel,k.rpm,k.tpm].map(v=>Number.isFinite(v)?v:'—').join(' / '),actions(edit,discover,pricing,btn(toggle,()=>confirmAction(toggle+' Key',`确认${toggle} ${clean(k.name)}？`,url,'PATCH',{enabled:!k.enabled},k)),btn('轮换',()=>rotate(k)))]}
+   if(view===2)cells=[stack(clean(x.model),({'Provider A':'coding-alpha','Provider B':'coding-beta','Provider C':'distill-gamma','Provider D':'coding-delta'}[k.resource]||(k.purpose==='lab'?'lab':k.purpose+'-'+k.tier))+'/'+clean(x.model)),name,use,tag(level),expired?'已过期':s?.enabled&&k.enabled?'均已启用':'未启用',k.purpose!=='coding'&&k.allow_batch?'允许':'禁止',actions(pricing,discover,edit)];
+   if(view===3){
+    const m=data.costs.get(k.id)||{},warnings=el('div');
+    const labels={low_balance:'余额偏低',insufficient_funds:'余额不足',budget_exhausted:'日预算耗尽',budget_warning:'日预算已用 ≥80%',ledger_unavailable:'账本不可读',probe_failed:'探测失败',expired:'已过期',expires_soon:'即将到期',quarantined:'已隔离',batch_not_authorized:'未授权批量用途'};
+    for(const code of data.warnings.get(k.id)||[])warnings.append(tag(label(labels,code),'warn'));
+    if(data.ledger==='missing')warnings.append(tag('暂无账本'));
+    cells=[actions(name,pricing),...profitCells(k.metrics),stack(money(m.business_cost_today),'累计 '+money(m.business_cost_total)),stack(money(m.runtime_cost_today),'累计 '+money(m.runtime_cost_total)),money(m.probe_cost_today),stack(money(m.remaining_daily_budget),'上限 '+money(k.daily_budget)),stack(money(m.remaining_balance),'基数 '+money(k.balance)),warnings.childNodes.length?warnings:'—',stack('默认 '+money(k.input_price)+' / '+money(k.output_price),Object.keys(k.price_plans).length+' 个模型方案'),expiry,actions(edit)];
+   }
+   if(view===4)cells=[name,status(k),checkReason(k,s,true)||'允许',expiry,check?stack(...check):'未探测',actions(btn('探测',()=>checkAction(k,s,true)),edit)];
+  }
+  const tr=tbody.insertRow();cells.forEach((v,i)=>{const td=tr.insertCell();td.dataset.label=headings[i];const d=el('div');d.append(v);td.append(d)})
+ }
+ wrap.append(table);list.replaceChildren(wrap);pager.append(el('span',`共 ${items.length} 条`,'push muted'),btn('上一页',()=>{page--;rows()},'',page===1),el('span',`${page} / ${total}`),btn('下一页',()=>{page++;rows()},'',page===total))
+}
+function modal(title,submit,action='保存'){
+ close();$('#title').textContent=title;$('#save').textContent=action;$('#editor').onsubmit=e=>{e.preventDefault();$('#error').textContent='';submit()};dialog.showModal();dialog.scrollTop=0
+}
+$('#cancel').onclick=close;dialog.oncancel=e=>{e.preventDefault();if(!busy)close()};
+function note(t){fields.append(el('p',t,'wide'))}
+function field(title,type='text',value='',wide=false){const l=el('label',title,wide?'wide':''),n=el(typeof type==='object'?'select':type==='textarea'?'textarea':'input');if(n.tagName==='SELECT')options(n,type);else if(n.tagName==='INPUT')n.type=type;
+ if(type==='checkbox')n.checked=!!value;else n.value=value??'';if(type==='password')n.autocomplete='new-password';n.required=!['checkbox','textarea','number','datetime-local'].includes(type);l.append(n);fields.append(l);return n}
+function invalid(t){$('#error').textContent=t}
+function checkReason(k,s,probe){
+ if(!s?.enabled)return '供应商已停用';
+ if(!k.enabled)return 'Key 已停用';
+ if(k.expires_at&&Date.parse(k.expires_at)<=Date.now())return 'Key 已过期';
+ if(!k.allow_probe)return '未开启允许健康探测';
+ if(probe&&!k.models.length)return '尚未选择模型';
+ const warnings=data.warnings.get(k.id)||[];
+ for(const [code,text] of Object.entries({batch_not_authorized:'蒸馏用途未授权批测',insufficient_funds:'余额不足',budget_exhausted:'日预算耗尽',ledger_unavailable:'账本不可读'}))if([...warnings].includes(code))return text;
+ return ''
+}
+function checkAction(k,s,probe){
+ const why=checkReason(k,s,probe);
+ if(why){modal('无法执行',()=>keyForm(k),'编辑 Key');note(why+'。请核对 Key 配置后重试。');return}
+ if(!probe)return confirmAction('发现模型','拉取候选列表，保留原选择。保存后需发布才会变更路由。',endpoint(k)+'/discover','POST',{},k);
+ let pick;
+ modal('健康探测',()=>run(endpoint(k)+'/probe','POST',{model:pick.value},k),'单次探测');
+ note('直连上游测试选中的模型，可能产生费用。不代表用户令牌和余额可用。');
+ pick=field('探测模型',Object.fromEntries(k.models.map(m=>[m,m])),k.models[0],true)
+}
+function selectModels(k,found){
+ const ids=[...new Set([...k.models,...found.filter(m=>typeof m==='string'&&m.length<=200&&clean(m)!=='—'&&/^[a-zA-Z0-9_-][a-zA-Z0-9_.:-]*(\/[a-zA-Z0-9_-][a-zA-Z0-9_.:-]*)*$/.test(m))])];
+ const chosen=new Set(k.models);
+ modal('选择模型 · '+clean(k.name),()=>{
+  const models=ids.filter(m=>chosen.has(m));
+  if(models.length>256)return invalid('最多选择 256 个模型。');
+  if(Object.keys(k.price_plans).some(m=>!chosen.has(m)))return invalid('请先在模型定价中移除待删除模型的方案。');
+  if(models.join()===k.models.join())return close();
+  if(!models.length&&!confirm('确定移除全部模型？发布后该 Key 将不再提供模型。'))return;
+  run(endpoint(k),'PATCH',{models},k)
+ },'保存模型');
+ note('自动载入上游候选；原模型保留勾选，包括本次未返回的模型。勾选或取消后保存，再发布。');
+ const query=field('搜索模型','search','',true);query.required=false;
+ const count=el('strong'),list=el('div',null,'wide'),bar=el('div',null,'wide row');list.style.cssText='max-height:38vh;overflow:auto';
+ const visible=()=>ids.filter(m=>m.toLowerCase().includes(query.value.trim().toLowerCase()));
+ function tally(){count.textContent=`已选 ${chosen.size} / ${ids.length}`}
+ function draw(){list.replaceChildren();tally();for(const m of visible()){
+  const label=el('label',null,'row'),box=el('input');box.type='checkbox';box.checked=chosen.has(m);box.onchange=()=>{if(box.checked)chosen.add(m);else chosen.delete(m);tally()};label.append(box,el('span',m));list.append(label)
+ }if(!list.childElementCount)list.textContent='没有匹配的模型，可返回编辑 Key 手动输入。'}
+ bar.append(count,btn('全选匹配',()=>{visible().forEach(m=>chosen.add(m));draw()}),btn('取消匹配',()=>{visible().forEach(m=>chosen.delete(m));draw()}));fields.append(bar,list);query.oninput=draw;draw()
+}
+function openPricing(k,target){
+ if(!k.models.length){keyForm(k);return invalid('先选择模型，再配置价格。')}
+ let read;
+ modal('模型定价 · '+clean(k.name),()=>{const price_plans=read();if(Object.keys(price_plans).some(m=>!k.models.includes(m)))return invalid('请使用该 Key 已配置的模型。');run(endpoint(k),'PATCH',{price_plans},k)},'保存方案');
+ note(k.resource?'厂家专线按带前缀的模型名独立计价。保存后需发布才生效，批量仅预设。':'旧线路：无厂家标签，沿用原有价格，不套用厂家折扣。');
+ const models=el('textarea');models.value=k.models.join('\n');read=priceEditor(k,models);
+ const name=target||k.models[0],root=fields.querySelector('.pricing');
+ if(Object.hasOwn(k.price_plans,name)){for(const d of root.querySelectorAll('details'))d.open=d.querySelector('summary').textContent===name}
+ else{root.querySelector('input').value=name;root.querySelector('button').click()}
+}
+function confirmAction(title,description,path,method='POST',body,key){modal(title,()=>run(path,method,body,key),'确认'+title);note(description)}
+function secret(){return field('API Key · 保存后不回显','password','',true)}
+function rotate(k){modal('轮换 Key',()=>{if(!input.value.trim())return invalid('请输入新密钥。');const api_key=input.value.trim();input.value='';run(endpoint(k),'PATCH',{api_key},k)},'确认轮换');note('替换 '+clean(k.name)+' 的现有密钥，请先核对上游配置。');const input=secret()}
+function supplierForm(){modal('新增供应商',()=>{const base_url=origin(url.value.trim());if(!base_url)return invalid('仅允许 HTTPS 源地址，不含账号、路径、查询或片段。');if(!name.value.trim())return invalid('请输入供应商名称。');run('suppliers','POST',{name:name.value.trim(),base_url,api_format:format.value})});const name=field('供应商名称'),format=field('接口协议',formats,'openai'),url=field('接入地址 · HTTPS Origin','url','',true);url.placeholder='https://api.example.com';note('仅填写协议、主机和可选端口，不要附加 /v1。')}
+const rateNames={input:'输入',output:'输出',write_5m:'写入 5 分',write_1h:'写入 1 时',cache_read:'缓存读取'},rateKeys=Object.keys(rateNames);
+function hitRate(c){
+ const parts=[c.input,c.cache_read,c.write_5m,c.write_1h];
+ if(!parts.every(Number.isFinite))return '—';
+ const total=parts.reduce((a,b)=>a+b,0);
+ return total?(100*c.cache_read/total).toFixed(2)+'%':'—'
+}
+function profitCells(m){
+ const p=m.purchase_nano,s=m.sale_nano,usd=n=>Number.isFinite(n)?money(n/1e9):'—';
+ const profit=Number.isFinite(p)&&Number.isFinite(s)?s-p:NaN;
+ return [usd(p),usd(s),profit<0?tag('亏损 '+usd(-profit),'loss'):usd(profit),hitRate(m)]
+}
+function simulate({purchase,sale},counts){
+ const cost=r=>rateKeys.reduce((n,key)=>n+r[key]*counts[key],0)/1e6;
+ const p=cost(purchase),s=cost(sale);
+ return `采购 ${money(p)} · 销售 ${money(s)} · 毛利润 ${money(s-p)}${s<p?'（亏损）':''} · 缓存命中率 ${hitRate(counts)}`
+}
+function priceEditor(k,models){
+ const root=el('section',null,'wide pricing'),bar=el('div',null,'row'),model=el('input'),source=el('select'),plans=new Map(),copies=[];
+ fields.append(root);root.append(el('strong','模型价格方案 · 定价模拟器'),el('p','美元 / 百万 Token。采购价是付给上游的成本，销售价是对外报价。模拟量填 Token 数，仅用于试算。'));
+ const guide=el('div',null,'pricing-guide');guide.style.cssText='border-left:3px solid #0f766e;padding:4px 12px;background:#f0fdfa;line-height:1.55';
+ for(const [title,desc] of [
+  ['普通（标准）','实时请求的默认价格。输入指未缓存的提示词，输出指模型生成的内容。'],
+  ['快速','明确请求加速时使用，不是流式输出。两款 Claude 的快速价为普通价的 2 倍。'],
+  ['批量','异步 Batch API 专用，非普通并发。当前仅预设报价，不开放批量接口，不能与快速叠加。'],
+  ['缓存写入','第一次存入提示词，按保留时间选择 5 分钟或 1 小时。同一段不再算普通输入。'],
+  ['缓存命中','复用已缓存的提示词，按读取价计费。命中率 = 读取量 ÷ 全部输入量（含写入）。']
+ ]){const line=el('p');line.append(el('strong',title+'：'),desc);guide.append(line)}
+ root.append(guide,bar);
+ model.placeholder='精确基础模型名';model.setAttribute('aria-label',model.placeholder);model.setAttribute('list','baseModels');
+ const hints=el('datalist');hints.id='baseModels';root.append(hints);
+ models.oninput=()=>hints.replaceChildren(...models.value.split(/[,，\n]/).map(x=>x.trim()).filter(Boolean).map(x=>new Option(x,x)));models.oninput();
+ source.setAttribute('aria-label','方案来源');source.add(new Option('自定义绝对价格',''));
+ for(const other of data.keys)if(other!==k)for(const [name,plan] of Object.entries(other.price_plans)){
+  source.add(new Option(`复用 ${clean(other.name)} · ${clean(name)}`,String(copies.length)));copies.push({name,plan})
+ }
+ bar.append(model,source,btn('添加方案',()=>{
+  const copy=copies[source.value],name=model.value.trim()||copy?.name;
+  if(!name||clean(name)==='—'||/[,，*]/.test(name))return invalid('请填写精确基础模型名。');
+  if(plans.has(name))return invalid('该模型已有方案，请展开编辑或先移除原方案。');
+  invalid('');add(name,copy?.plan,true);model.value='';source.value=''
+ }));
+ function add(name,plan={},open=false){
+  const card=el('details'),tools=el('div',null,'row'),modes=new Map();card.open=open;
+  plans.set(name,modes);root.append(card);card.append(el('summary',clean(name)),tools);
+  tools.append(btn('移除方案',()=>{plans.delete(name);card.remove()}));
+  for(const [mode,title] of Object.entries({standard:'标准',fast:'快速',batch:'批量'})){
+   const toggle=btn('添加'+title,()=>mount(modes.get('standard')()));
+   if(mode!=='standard')tools.append(toggle);
+   if(mode==='standard'||plan[mode])mount(plan[mode]);
+   function mount(initial){
+    toggle.hidden=true;
+    const box=el('div',null,'quote'),top=el('div',null,'row'),grid=el('div',null,'rates'),out=el('output'),inputs={purchase:{},sale:{},counts:{}},labels={};
+    const sim=el('details',null,'profit-sim'),volume=el('div',null,'volume'),margin=el('p'),warning=el('strong',null,'loss');
+    const names={input:'普通输入（未缓存）',output:'模型输出',write_5m:'缓存写入 · 5 分钟',write_1h:'缓存写入 · 1 小时',cache_read:'缓存命中（读取）'};
+    const discount={'Provider A':100,'Provider B':80,'Provider C':90,'Provider D':60}[k?.resource];
+    card.append(box);box.append(top,el('p',discount?`${k.resource} · 官价 × ${discount}%。采购保留精度，销售单价向上取两位，不另加价。`:'未绑定厂家：保留原方案。下方按钮可按采购价向上取两位。'),grid,warning,sim);
+    top.append(el('strong',{standard:'普通（标准）',fast:'快速（Fast）',batch:'批量（Batch）'}[mode],'push'));
+    if(mode!=='standard')top.append(btn('移除'+title,()=>{modes.delete(mode);box.remove();toggle.hidden=false}));
+    sim.append(el('summary','利润试算 · '+title),el('p','填写各项 Token 数，默认模拟 100 万普通输入。仅用于估算，不保存、不扣费。'),volume,out,margin);
+    function number(label,value,integer=false){
+     const n=el('input');n.type='number';n.min=0;n.step=integer?1:'any';n.value=Number.isFinite(value)?value:'';n.setAttribute('aria-label',title+label);return n
+    }
+    const cents=v=>(Math.ceil(Number((v*100).toPrecision(15)))/100).toFixed(2);
+    top.append(btn('按采购价向上取两位',()=>{
+     const {purchase}=read();
+     if(rateKeys.some(key=>!(purchase[key]>=0)))return invalid('请检查采购价。');
+     rateKeys.forEach(key=>inputs.sale[key].value=cents(purchase[key]));invalid('');update()
+    }));
+    grid.before?.(el('p','单价单位：美元 / 百万 Token。采购价是上游成本，销售价用于估算收入。'));
+    for(const heading of ['计费项目','采购价','销售价'])grid.append(el('strong',heading));
+    for(const [key,text] of Object.entries(rateNames)){
+     grid.append(labels[key]=el('span',names[key]));
+     for(const [side,label] of [['purchase','采购'],['sale','销售'],['counts','模拟量']]){
+      const count=side==='counts',n=inputs[side][key]=number(text+label,count?(key==='input'?1000000:0):initial?.[side]?.[key],count);
+      if(side==='sale'&&discount&&initial?.purchase?.[key]!=null){n.value=cents(initial.purchase[key]);n.readOnly=true}
+      n.title=title+' · '+names[key]+' · '+label+(count?'（Token）':'价（美元 / 百万 Token）');
+      if(count){const l=el('label',names[key]+' · Token 数');l.append(n);volume.append(l);n.max=Number.MAX_SAFE_INTEGER}
+      else{n.required=true;grid.append(n)}
+     }
+    }
+    const values=side=>Object.fromEntries(rateKeys.map(key=>[key,inputs[side][key].valueAsNumber]));
+    function read(){return {purchase:values('purchase'),sale:values('sale')}}
+    function refresh(){
+     const rates=read(),counts=values('counts'),loss=rateKeys.filter(key=>rates.sale[key]<rates.purchase[key]);
+     for(const key of rateKeys)labels[key].className=loss.includes(key)?'loss':'';
+     out.className=loss.length?'loss':'';
+     const valid=rateKeys.every(key=>rates.purchase[key]>=0&&rates.sale[key]>=0&&Number.isSafeInteger(counts[key])&&counts[key]>=0);
+     out.textContent=(loss.length?'单价亏损：'+loss.map(key=>rateNames[key]).join('、')+'。 ':'')+(valid?simulate(rates,counts):'请补全非负价格和整数模拟量。')
+    }
+    modes.set(mode,read);grid.oninput=volume.oninput=()=>update();
+    function update(){
+     refresh();const rates=read(),counts=values('counts');
+     const total=side=>rateKeys.reduce((sum,key)=>sum+rates[side][key]*counts[key],0),cost=total('purchase'),revenue=total('sale');
+     const pct=base=>base>0&&Number.isFinite(revenue-cost)?((revenue-cost)*100/base).toFixed(2)+'%':'—';
+     margin.textContent=`成本加价率 ${pct(cost)} · 销售毛利率 ${pct(revenue)}`;
+     warning.textContent=rateKeys.filter(key=>rates.sale[key]<rates.purchase[key]).map(key=>names[key]+'售价低于采购价').join('；')
+    }
+    update()
+   }
+  }
+ }
+ for(const [name,plan] of Object.entries(k?.price_plans||{}))add(name,plan);
+ return ()=>Object.fromEntries([...plans].map(([name,modes])=>[name,Object.fromEntries([...modes].map(([mode,read])=>[mode,read()]))]))
+}
+function draftPicker(f){
+ const box=el('div',null,'wide'),hint=el('p','点击后仅查询上游模型列表，不保存 Key，不发起推理。'),tools=el('div'),search=el('input'),list=el('div'),count=el('p');
+ search.placeholder='搜索发现的模型';search.type='search';list.style.cssText='max-height:180px;overflow:auto';
+ let found=[],version=0;
+ const selected=()=>new Set(f.models.value.split(/[,，\n]/).map(x=>x.trim()).filter(Boolean));
+ const matches=()=>found.filter(x=>x.toLowerCase().includes(search.value.trim().toLowerCase()));
+ function sync(){const ids=selected();for(const n of list.querySelectorAll('input'))n.checked=ids.has(n.value);count.textContent=`匹配 ${list.childElementCount} / ${found.length}，已选 ${ids.size}（含手填）`}
+ function toggle(names,add){const ids=selected();for(const name of names)add?ids.add(name):ids.delete(name);if(ids.size>256){sync();return invalid('最多选择 256 个模型。')}f.models.value=[...ids].join('\n');f.models.dispatchEvent(new Event('input',{bubbles:true}))}
+ function render(){list.replaceChildren();for(const name of matches()){const l=el('label'),n=el('input');n.type='checkbox';n.value=name;n.onchange=()=>toggle([name],n.checked);l.append(n,name);list.append(l)}sync()}
+ function reset(){version++;found=[];tools.hidden=true;search.value='';list.replaceChildren();load.disabled=f.loading=false;hint.textContent='点击后仅查询上游模型列表，不保存 Key，不发起推理。'}
+ const load=btn('发现模型',async()=>{
+  const supplier=data.suppliers[f.supplier.selectedIndex];if(!supplier?.enabled)return invalid('请先选择已启用的供应商。');if(!f.secret.value.trim())return invalid('请先填写 API Key。');
+  reset();const id=version;invalid('');load.disabled=f.loading=true;hint.textContent='正在读取模型列表…';
+  try{const r=await request('discover','POST',{supplier_id:supplier.id,api_key:f.secret.value.trim()});if(id!==version||!box.isConnected)return;
+   found=[...new Set(r.models||[])];tools.hidden=!found.length;hint.textContent=found.length?'勾选后自动填入模型 ID，保存后才生效。':'未返回模型，可手动填写 ID。';render()
+  }catch(e){if(id===version)hint.textContent=e===403?'无权限或供应商已停用。':'无法读取模型，请检查 Key 或手动填写模型 ID。'}finally{if(id===version)load.disabled=f.loading=false}
+ });
+ f.secret.addEventListener('input',reset);f.supplier.addEventListener('change',()=>{reset();f.secret.value='';f.models.value='';f.models.dispatchEvent(new Event('input',{bubbles:true}))});
+ search.oninput=render;f.models.addEventListener('input',sync);tools.hidden=true;tools.append(search,btn('全选匹配',()=>toggle(matches(),true)),btn('取消匹配',()=>toggle(matches(),false)),count,list);box.append(load,hint,tools);fields.append(box)
+}
+function keyForm(k=null,s=null){
+ const f={},nums={max_parallel:'最大并发',rpm:'每分钟请求数 RPM',tpm:'每分钟 token 数 TPM',daily_budget:'日预算（美元）',balance:'余额（美元）',input_price:'输入价',output_price:'输出价'};
+ modal(k?'编辑 Key':'新增 Key',()=>{
+  if(f.loading)return invalid('请等待模型列表返回后再保存。');
+  const payload={name:f.name.value.trim(),purpose:f.purpose.value,tier:f.tier.value,resource:f.resource.value,models:[...new Set(f.models.value.split(/[,，\n]/).map(m=>m.trim()).filter(Boolean))],enabled:f.enabled.checked,allow_probe:f.allow_probe.checked,allow_batch:f.purpose.value!=='coding'&&f.allow_batch.checked,expires_at:f.expires_at.value?new Date(f.expires_at.value).toISOString():null};
+  if(!payload.name||(!k&&!f.secret.value.trim()))return invalid('名称和密钥不能为空。');
+  const plans=readPlans();
+  if(!k||JSON.stringify(plans)!==originalPlans)payload.price_plans=plans;
+  for(const key of Object.keys(nums))payload[key]=f[key].value===''?null:f[key].valueAsNumber;
+  if(k){for(const key of Object.keys(payload))if(JSON.stringify(payload[key])===JSON.stringify(k[key]??null)||key==='expires_at'&&f.expires_at.value===initial)delete payload[key];if(!Object.keys(payload).length)return invalid('尚未修改配置。')}
+  else{payload.supplier_id=data.suppliers[f.supplier.selectedIndex].id;payload.api_key=f.secret.value.trim();f.secret.value=''}
+  run(k?endpoint(k):'keys',k?'PATCH':'POST',payload,k)
+ });
+ if(!k){f.supplier=field('所属供应商',Object.fromEntries(data.suppliers.map((x,i)=>[i,clean(x.name)+' · '+(origin(x.base_url)||'—')])),Math.max(0,data.suppliers.indexOf(s)));f.name=field('Key 名称');f.secret=secret()}
+ else f.name=field('Key 名称','text',clean(k.name),true);
+ f.purpose=field('用途',purposes,k?.purpose??'coding');f.tier=field('质量等级',tiers,k?.tier??'official');f.models=field('模型 ID · 每行一个或逗号分隔','textarea',k?.models.map(clean).join('\n'),true);f.models.rows=3;
+ f.resource=field('厂家资源标签（不改变用户分组）',{'':'未指定','Provider A':'Provider A','Provider B':'Provider B','Provider C':'Provider C','Provider D':'Provider D'},k?.resource||'',true);f.resource.required=false;
+ if(!k)draftPicker(f);
+ f.enabled=field('启用 Key','checkbox',k?.enabled??true);f.allow_probe=field('允许健康探测','checkbox',k?.allow_probe);f.allow_batch=field('允许批测','checkbox',k?.allow_batch);f.purpose.onchange=()=>{const coding=f.purpose.value==='coding';f.allow_batch.disabled=coding;if(coding)f.allow_batch.checked=false};f.purpose.onchange();
+ const dt=new Date(k?.expires_at||NaN),initial=isNaN(dt)?'':new Date(dt.getTime()-dt.getTimezoneOffset()*60000).toISOString().slice(0,16);f.expires_at=field('到期时间 · 本地时区','datetime-local',initial);
+ note('Coding 禁止批测。额度留空表示未设置；输入、输出价格单位为美元 / 百万 token。');
+ for(const [key,title] of Object.entries(nums)){const n=f[key]=field(title,'number',k?.[key]);const count=['max_parallel','rpm','tpm'].includes(key);n.min=key==='max_parallel'?1:0;n.step=count?1:'any'}
+ const readPlans=priceEditor(k,f.models),originalPlans=JSON.stringify(readPlans());
+}
+let bridge=null;
+if(location.href==='about:srcdoc'){
+ $('#logout').style.display='none';
+ login=()=>{const retry=el('button','重新连接');retry.onclick=()=>run();$('#list').replaceChildren(retry)};
+ window.addEventListener('supply-connect',e=>{bridge=e.detail;run()},{once:true});
+}
+render();
+})();
+</script></body></html>

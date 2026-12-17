@@ -1,0 +1,21 @@
+networks:
+  supply:
+    internal: true
+  internal:
+    internal: true
+services:
+  supply-controller:
+    env_file: !reset []
+    command: [python, -c, 'import time; time.sleep(86400)']
+    restart: 'no'
+    environment: &testenv
+      MOCK_API_KEY: sk-fixture-only
+      SUPPLY_WEBHOOK_URL: http://mock-upstream:8000/webhook
+      PYTHONUNBUFFERED: '1'
+  litellm:
+    image: ghcr.io/berriai/litellm:main-stable@sha256:fa0193a7d76e0c23df25d7dc1012724a18e833267242572001a7b470f4e1c982
+    env_file: !reset []
+    environment: *testenv
+    restart: 'no'
+  supply-redis:
+    restart: 'no'

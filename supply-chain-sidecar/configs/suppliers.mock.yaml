@@ -1,0 +1,10 @@
+# Only for the isolated Compose test profile. Lists are exact, not globs.
+allowlist: [http://mock-upstream:8000/v1]
+suppliers:
+  mock:
+    api_base: http://mock-upstream:8000/v1
+    api_key_env: MOCK_API_KEY
+    api_format: auto  # auto: GET models; openai/anthropic: explicit protocol
+    brand: Claude
+    prefixes: [claude-of-, cl-cc1-, cl-cc-]
+    models: [claude-sonnet-4-5]

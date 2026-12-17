@@ -1,0 +1,88 @@
+# Production: -f docker-compose.yml -f supply-chain-sidecar/docker-compose.supply.yml
+# Tests: use this file alone with -p <unique> --project-directory <repo-root> --profile test.
+networks:
+  internal: {}
+  supply:
+    driver: bridge
+volumes:
+  supply-redis-data: {}
+
+x-paths: &paths
+  SUPPLY_WORKBOOK: ${SUPPLY_WORKBOOK:-/supply/1205报价表.xlsx}
+  SUPPLY_SUPPLIERS: ${SUPPLY_SUPPLIERS:-/supply/configs/suppliers.yaml}
+  SUPPLY_CONFIG: ${SUPPLY_CONFIG:-/supply/litellm/config.yaml}
+  SUPPLY_STATE: ${SUPPLY_STATE:-/supply/state}
+  LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:?set LITELLM_MASTER_KEY}
+  SUPPLY_REDIS_PASSWORD: ${SUPPLY_REDIS_PASSWORD:?set SUPPLY_REDIS_PASSWORD}
+  REDIS_PASSWORD: ${SUPPLY_REDIS_PASSWORD:?set SUPPLY_REDIS_PASSWORD}
+  REDIS_HOST: supply-redis
+  REDIS_PORT: '6379'
+
+services:
+  supply-redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    networks: [supply]
+    environment:
+      REDISCLI_AUTH: ${SUPPLY_REDIS_PASSWORD:?set SUPPLY_REDIS_PASSWORD}
+    command: [redis-server, --appendonly, 'yes', --requirepass, '${SUPPLY_REDIS_PASSWORD:?set SUPPLY_REDIS_PASSWORD}']
+    volumes: [supply-redis-data:/data]
+    healthcheck:
+      test: [CMD-SHELL, 'redis-cli ping | grep -qx PONG']
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  supply-controller:
+    build: &build
+      context: ./supply-chain-sidecar
+    working_dir: /supply
+    command: [python, -m, controller.service]
+    restart: unless-stopped
+    networks: [supply]
+    depends_on:
+      supply-redis: {condition: service_healthy}
+    environment: *paths
+    env_file: &extra_env
+      - path: ./supply-chain-sidecar/.env
+        required: false
+    volumes:
+      - type: bind
+        source: ${SUPPLY_WORKBOOK_HOST:-./1205报价表.xlsx}
+        target: /supply/1205报价表.xlsx
+        read_only: true
+        bind: {create_host_path: false}
+      - ${SUPPLY_CONFIGS_HOST:-./supply-chain-sidecar/configs}:/supply/configs:ro
+      - ${SUPPLY_LITELLM_HOST:-./supply-chain-sidecar/litellm}:/supply/litellm
+      - ${SUPPLY_STATE_HOST:-./supply-chain-sidecar/state}:/supply/state
+
+  litellm:
+    image: ghcr.io/berriai/litellm:main-stable
+    entrypoint: [python, /opt/supply/run_proxy.py]
+    restart: unless-stopped
+    stop_grace_period: 2m
+    networks: [internal, supply]
+    expose: ['4000']
+    environment:
+      <<: *paths
+      LITELLM_NUM_WORKERS: ${LITELLM_WORKERS:-${LITELLM_NUM_WORKERS:-2}}
+    env_file: *extra_env
+    depends_on:
+      supply-redis: {condition: service_healthy}
+    volumes:
+      - ./supply-chain-sidecar/litellm/run_proxy.py:/opt/supply/run_proxy.py:ro
+      - ${SUPPLY_LITELLM_HOST:-./supply-chain-sidecar/litellm}:/supply/litellm:ro
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:4000/health/readiness', timeout=3)"]
+      interval: 5s
+      start_period: 90s
+      timeout: 5s
+      retries: 6
+
+  mock-upstream:
+    profiles: [test]
+    build: *build
+    working_dir: /supply
+    command: [uvicorn, mock.mock_upstream:app, --host, 0.0.0.0, --port, '8000']
+    networks: [supply]
+    expose: ['8000']

@@ -1,0 +1,17 @@
+**
+!Dockerfile
+!pyproject.toml
+!uv.lock
+!controller/
+!controller/**/*.py
+!manager/
+!manager/**/*.py
+!manager/index.html
+!managed_runtime/
+!managed_runtime/**/*.py
+!mock/
+!mock/**/*.py
+!scripts/
+!scripts/**/*.py
+!tests/
+!tests/**/*.py

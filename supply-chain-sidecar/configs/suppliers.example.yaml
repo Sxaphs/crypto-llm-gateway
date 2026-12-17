@@ -1,0 +1,41 @@
+# Copy to suppliers.yaml (ignored by git). Use environment variable NAMES only.
+# Exact authorized base URLs including protocol version; no redirects, no proxies.
+allowlist:
+  - https://claude.example.invalid/v1
+  - https://google.example.invalid/v1beta
+  - http://mock-upstream:8000/v1
+allow_lab_fallback: false
+suppliers:
+  # Supplier name is the exact value in Excel column C. Only chat rows are eligible.
+  - name: claude-beta多号
+    base_url: https://claude.example.invalid/v1
+    api_format: anthropic
+    auth_mode: single_key_prefix
+    api_key: os.environ/SUPPLY_CLAUDE_API_KEY
+    brand: Claude
+    purpose: chat
+    enabled_groups: [cl-cc1-, cl-cc-]
+    discover_models: true
+    models: [claude-sonnet-4-5]
+    # Optional local fallback if the models endpoint is unavailable. Per-group or list.
+    models_override: {cl-cc1-: [claude-sonnet-4-5], cl-cc-: [claude-sonnet-4-5]}
+    default_tpm: 10000
+  - name: 稳定资源-gemini-文本官key
+    base_url: https://google.example.invalid/v1beta
+    api_format: gemini
+    auth_mode: per_group_key
+    brands: [gemini, google]
+    enabled_groups: [gm-vip-]
+    group_keys: {gm-vip-: {env: SUPPLY_GEMINI_VIP_KEY}}
+    models: [gemini-2.5-flash]
+    discover_models: true
+  - name: mock
+    base_url: http://mock-upstream:8000/v1
+    api_format: auto
+    fallback_format: openai
+    auth_mode: single_key_prefix
+    api_key: '${MOCK_API_KEY}'
+    brand: Claude
+    enabled_groups: [claude-of-, cl-cc1-, cl-cc-]
+    models: [claude-sonnet-4-5]
+    models_override: [claude-sonnet-4-5]

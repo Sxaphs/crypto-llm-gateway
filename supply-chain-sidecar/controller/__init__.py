@@ -1,0 +1,1 @@
+"""Supply sidecar controller."""
