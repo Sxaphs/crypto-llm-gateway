@@ -1,0 +1,47 @@
+name: demogateway-stripe-sandbox
+services:
+  checkout:
+    image: demogateway-stripe:local
+    build:
+      context: .
+      dockerfile: new-api/Dockerfile
+      args:
+        LOCAL_STRIPE: '1'
+    environment:
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+      STRIPE_PRICE_ID: ${STRIPE_PRICE_ID:-}
+      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
+      SQLITE_PATH: /data/stripe-sandbox.db
+      SESSION_COOKIE_SECURE: 'false'
+      TZ: UTC
+    ports: ['127.0.0.1:13016:3000']
+    volumes: ['stripe-local:/data']
+    logging:
+      driver: none
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, http://127.0.0.1:3000/api/status]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+  provision:
+    profiles: [webhook]
+    image: python:3.12-slim
+    environment:
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+    volumes: ['./scripts/stripe_sandbox.py:/provision.py:ro']
+    command: ['python', '-B', '/provision.py', '--product']
+    logging:
+      driver: none
+  listener:
+    profiles: [webhook]
+    image: stripe/stripe-cli@sha256:b00156813544c55b305ce8d9abb071ecfac936262910fcb80d6208d312b387a0
+    environment:
+      STRIPE_API_KEY: ${STRIPE_SECRET_KEY:-}
+    command: ['listen','--device-name','demogateway-sandbox','--events','checkout.session.completed,checkout.session.async_payment_succeeded,checkout.session.expired','--forward-to','http://checkout:3000/api/stripe/webhook']
+    depends_on:
+      checkout:
+        condition: service_healthy
+    logging:
+      driver: none
+volumes:
+  stripe-local:
