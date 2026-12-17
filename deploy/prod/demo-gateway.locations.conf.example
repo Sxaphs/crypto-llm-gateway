@@ -1,0 +1,37 @@
+# Copy each group inside its own existing TLS server. Do not publish the bootstrap/admin port.
+# server_name gateway.example;
+location ^~ /callbacks/ { return 403; }
+location = /api/user/epay/notify { return 403; }
+location / {
+    proxy_pass http://192.0.2.2:3000;
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-Proto https;
+    proxy_set_header X-Forwarded-For $remote_addr;
+    proxy_set_header Connection "";
+    proxy_buffering off;
+    proxy_read_timeout 600s;
+}
+
+# server_name api.gateway.example;
+location ^~ /v1/ {
+    proxy_pass http://192.0.2.2:3000;
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-Proto https;
+    proxy_set_header X-Forwarded-For $remote_addr;
+    proxy_set_header Connection "";
+    proxy_buffering off;
+    proxy_read_timeout 600s;
+}
+location / { return 404; }
+
+# server_name pay.gateway.example;
+location ^~ /callbacks/ { return 403; }
+location / {
+    proxy_pass http://192.0.2.2:18000;
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-Proto https;
+    proxy_set_header X-Forwarded-For $remote_addr;
+}
