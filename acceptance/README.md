@@ -1,9 +1,8 @@
-# 验收测试说明（严格版）
+# 集成测试
 
-`scripts/acceptance.py` 逐项实测 New API 七条关键路径。**只有实测成功才写 PASS**，
-失败 FAIL，缺输入 BLOCKED，从未运行 NOT RUN——绝不伪造。
+`scripts/acceptance.py` 记录每项测试的状态：通过（PASS）、失败（FAIL）、缺少必要配置（BLOCKED）或未运行（NOT RUN）。
 
-## 七项
+## 测试项
 
 | id | 说明 | 通过条件（实测） |
 | --- | --- | --- |
