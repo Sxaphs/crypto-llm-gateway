@@ -1,0 +1,555 @@
+diff --git a/web/src/features/keys/components/api-keys-mutate-drawer.tsx b/web/src/features/keys/components/api-keys-mutate-drawer.tsx
+--- a/web/src/features/keys/components/api-keys-mutate-drawer.tsx
++++ b/web/src/features/keys/components/api-keys-mutate-drawer.tsx
+@@ -51,6 +51,7 @@
+   FormMessage,
+ } from '@/components/ui/form'
+ import { Input } from '@/components/ui/input'
++import { Label } from '@/components/ui/label'
+ import {
+   Sheet,
+   SheetClose,
+@@ -63,6 +64,7 @@
+ import { Switch } from '@/components/ui/switch'
+ import { Textarea } from '@/components/ui/textarea'
+ import { RelatedPolicyLink } from '@/features/system-settings/request-policies/related-policy-link'
++import { useIsAdmin } from '@/hooks/use-admin'
+ import { useStatus } from '@/hooks/use-status'
+ import { getUserModels, getUserGroups } from '@/lib/api'
+ import { getCurrencyDisplay, getCurrencyLabel } from '@/lib/currency'
+@@ -87,6 +89,7 @@
+   transformFormDataToPayload,
+   transformApiKeyToFormDefaults,
+ } from '../lib'
++import { trialExpiry } from '../lib/trial'
+ import type { ApiKey } from '../types'
+ import {
+   ApiKeyGroupCombobox,
+@@ -108,6 +111,9 @@
+ }: ApiKeyMutateDrawerProps) {
+   const { t } = useTranslation()
+   const isUpdate = !!currentRow
++  const isAdmin = useIsAdmin()
++  const [trialHours, setTrialHours] = useState<string | null>(null)
++  const trial = !isUpdate && trialHours !== null
+   const currentRowId = currentRow?.id
+   const { triggerRefresh } = useApiKeys()
+   const { status, loading: statusLoading } = useStatus()
+@@ -208,6 +214,7 @@
+   // Load existing data when updating
+   useEffect(() => {
+     if (!open) {
++      setTrialHours(null)
+       form.reset(
+         getApiKeyFormDefaultValues(defaultUseAutoGroup && backendHasAuto)
+       )
+@@ -271,7 +278,7 @@
+ 
+   // Correct group after groups load: if the form value is not in available groups, fall back
+   useEffect(() => {
+-    if (groups.length === 0) return
++    if (trial || groups.length === 0) return
+     const currentGroup = selectedGroup
+     if (currentGroup && !groups.some((g) => g.value === currentGroup)) {
+       const fallback =
+@@ -285,12 +292,28 @@
+         form.setValue('cross_group_retry', false)
+       }
+     }
+-  }, [groups, form, selectedGroup])
++  }, [groups, form, selectedGroup, trial])
+ 
+   const onSubmit = async (data: ApiKeyFormValues) => {
+     setIsSubmitting(true)
+     try {
+       const basePayload = transformFormDataToPayload(data)
++      if (trial) {
++        const expiry = trialExpiry({
++          admin: isAdmin,
++          hours: Number(trialHours),
++          amount: data.remain_quota_dollars ?? 0,
++          payload: basePayload,
++          groups: availableAutoGroupNames,
++          models,
++        })
++        if (!expiry) {
++          toast.error(t('Enter a positive quota and whole hours, then select a fixed group and at least one model.'))
++          return
++        }
++        basePayload.expired_time = expiry
++        basePayload.allow_user_quota_query = false
++      }
+ 
+       if (isUpdate && currentRow) {
+         const result = await updateApiKey({
+@@ -306,7 +329,7 @@
+         }
+       } else {
+         // Create mode - handle batch creation
+-        const count = data.tokenCount || 1
++        const count = trial ? 1 : data.tokenCount || 1
+         let successCount = 0
+ 
+         for (let i = 0; i < count; i++) {
+@@ -400,6 +423,31 @@
+                 icon={<KeyRound className='size-4' />}
+                 iconTone='info'
+               />
++              {!isUpdate && isAdmin && !trial && (
++                <Button
++                  type='button'
++                  variant='outline'
++                  onClick={() => {
++                    form.reset({
++                      ...getApiKeyFormDefaultValues(false),
++                      name: form.getValues('name') || t('Trial API key'),
++                      group: '',
++                      remain_quota_dollars: 1,
++                      unlimited_quota: false,
++                      allow_user_quota_query: false,
++                    })
++                    setTrialHours('24')
++                    setAdvancedOpen(true)
++                  }}
++                >
++                  {t('Trial API key')}
++                </Button>
++              )}
++              {trial && (
++                <p className='text-sm font-medium'>
++                  {t('Usage draws on the creator’s balance. Time starts immediately on creation, not on first use.')}
++                </p>
++              )}
+               <FormField
+                 control={form.control}
+                 name='name'
+@@ -422,7 +470,7 @@
+                     <FormLabel>{t('Group')}</FormLabel>
+                     <FormControl>
+                       <ApiKeyGroupCombobox
+-                        options={groups}
++                        options={trial ? groups.filter((g) => g.value !== 'auto') : groups}
+                         value={field.value}
+                         onValueChange={(group) => {
+                           field.onChange(group)
+@@ -513,66 +561,81 @@
+                 />
+               )}
+ 
+-              <FormField
+-                control={form.control}
+-                name='expired_time'
+-                render={({ field }) => (
+-                  <FormItem>
+-                    <FormLabel>{t('Expiration Time')}</FormLabel>
+-                    <div className='grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center'>
+-                      <FormControl>
+-                        <DateTimePicker
+-                          value={field.value ?? undefined}
+-                          onChange={(date) => field.onChange(date ?? null)}
+-                          placeholder={t('Never expires')}
+-                          className='min-w-0 [&_input[type=time]]:w-24 sm:[&_input[type=time]]:w-32'
+-                        />
+-                      </FormControl>
+-                      <div className='grid grid-cols-4 gap-2 sm:flex'>
+-                        <Button
+-                          type='button'
+-                          variant='outline'
+-                          size='sm'
+-                          className='px-2 text-xs sm:px-3 sm:text-sm'
+-                          onClick={() => handleSetExpiry(0, 0, 0)}
+-                        >
+-                          {t('Never')}
+-                        </Button>
+-                        <Button
+-                          type='button'
+-                          variant='outline'
+-                          size='sm'
+-                          className='px-2 text-xs sm:px-3 sm:text-sm'
+-                          onClick={() => handleSetExpiry(1, 0, 0)}
+-                        >
+-                          {t('1 Month')}
+-                        </Button>
+-                        <Button
+-                          type='button'
+-                          variant='outline'
+-                          size='sm'
+-                          className='px-2 text-xs sm:px-3 sm:text-sm'
+-                          onClick={() => handleSetExpiry(0, 1, 0)}
+-                        >
+-                          {t('1 Day')}
+-                        </Button>
+-                        <Button
+-                          type='button'
+-                          variant='outline'
+-                          size='sm'
+-                          className='px-2 text-xs sm:px-3 sm:text-sm'
+-                          onClick={() => handleSetExpiry(0, 0, 1)}
+-                        >
+-                          {t('1 Hour')}
+-                        </Button>
++              {trial ? (
++                <div className='grid gap-2'>
++                  <Label htmlFor='trial-hours-input'>{t('Trial duration (hours)')}</Label>
++                  <Input
++                    id='trial-hours-input'
++                    aria-label={t('Trial duration (hours)')}
++                    type='number'
++                    min={1}
++                    step={1}
++                    value={trialHours ?? ''}
++                    onChange={(event) => setTrialHours(event.target.value)}
++                  />
++                </div>
++              ) : (
++                <FormField
++                  control={form.control}
++                  name='expired_time'
++                  render={({ field }) => (
++                    <FormItem>
++                      <FormLabel>{t('Expiration Time')}</FormLabel>
++                      <div className='grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center'>
++                        <FormControl>
++                          <DateTimePicker
++                            value={field.value ?? undefined}
++                            onChange={(date) => field.onChange(date ?? null)}
++                            placeholder={t('Never expires')}
++                            className='min-w-0 [&_input[type=time]]:w-24 sm:[&_input[type=time]]:w-32'
++                          />
++                        </FormControl>
++                        <div className='grid grid-cols-4 gap-2 sm:flex'>
++                          <Button
++                            type='button'
++                            variant='outline'
++                            size='sm'
++                            className='px-2 text-xs sm:px-3 sm:text-sm'
++                            onClick={() => handleSetExpiry(0, 0, 0)}
++                          >
++                            {t('Never')}
++                          </Button>
++                          <Button
++                            type='button'
++                            variant='outline'
++                            size='sm'
++                            className='px-2 text-xs sm:px-3 sm:text-sm'
++                            onClick={() => handleSetExpiry(1, 0, 0)}
++                          >
++                            {t('1 Month')}
++                          </Button>
++                          <Button
++                            type='button'
++                            variant='outline'
++                            size='sm'
++                            className='px-2 text-xs sm:px-3 sm:text-sm'
++                            onClick={() => handleSetExpiry(0, 1, 0)}
++                          >
++                            {t('1 Day')}
++                          </Button>
++                          <Button
++                            type='button'
++                            variant='outline'
++                            size='sm'
++                            className='px-2 text-xs sm:px-3 sm:text-sm'
++                            onClick={() => handleSetExpiry(0, 0, 1)}
++                          >
++                            {t('1 Hour')}
++                          </Button>
++                        </div>
+                       </div>
+-                    </div>
+-                    <FormMessage />
+-                  </FormItem>
+-                )}
+-              />
+-
+-              {!isUpdate && (
++                      <FormMessage />
++                    </FormItem>
++                  )}
++                />
++              )}
++
++              {!isUpdate && !trial && (
+                 <FormField
+                   control={form.control}
+                   name='tokenCount'
+@@ -644,36 +707,39 @@
+                 />
+               )}
+ 
+-              <FormField
+-                control={form.control}
+-                name='unlimited_quota'
+-                render={({ field }) => (
+-                  <FormItem className={sideDrawerSwitchItemClassName()}>
+-                    <div className='flex flex-col gap-0.5'>
+-                      <FormLabel className='text-sm'>
+-                        {t('Unlimited Quota')}
+-                      </FormLabel>
+-                      <FormDescription className='text-xs'>
+-                        {t('Enable unlimited quota for this API key')}
+-                      </FormDescription>
+-                    </div>
+-                    <FormControl>
+-                      <Switch
+-                        checked={field.value}
+-                        onCheckedChange={field.onChange}
+-                      />
+-                    </FormControl>
+-                  </FormItem>
+-                )}
+-              />
++              {!trial && (
++                <FormField
++                  control={form.control}
++                  name='unlimited_quota'
++                  render={({ field }) => (
++                    <FormItem className={sideDrawerSwitchItemClassName()}>
++                      <div className='flex flex-col gap-0.5'>
++                        <FormLabel className='text-sm'>
++                          {t('Unlimited Quota')}
++                        </FormLabel>
++                        <FormDescription className='text-xs'>
++                          {t('Enable unlimited quota for this API key')}
++                        </FormDescription>
++                      </div>
++                      <FormControl>
++                        <Switch
++                          checked={field.value}
++                          onCheckedChange={field.onChange}
++                        />
++                      </FormControl>
++                    </FormItem>
++                  )}
++                />
++              )}
+             </SideDrawerSection>
+ 
+-            <Collapsible open={advancedOpen} onOpenChange={setAdvancedOpen}>
++            <Collapsible open={trial || advancedOpen} onOpenChange={setAdvancedOpen}>
+               <SideDrawerSection>
+                 <CollapsibleTrigger
+                   render={
+                     <button
+                       type='button'
++                      disabled={trial}
+                       className='hover:bg-muted/40 flex w-full items-center gap-3 rounded-md py-1.5 text-left transition-colors'
+                     />
+                   }
+@@ -707,9 +773,7 @@
+                               }))}
+                               selected={field.value}
+                               onChange={field.onChange}
+-                              placeholder={t(
+-                                'Select models (empty for allow all)'
+-                              )}
++                              placeholder={trial ? t('Model Limits') : t('Select models (empty for allow all)')}
+                             />
+                           </FormControl>
+                           <FormDescription>
+@@ -766,6 +830,7 @@
+                           <FormControl>
+                             <Switch
+                               checked={field.value}
++                              disabled={trial}
+                               onCheckedChange={field.onChange}
+                             />
+                           </FormControl>
+@@ -787,7 +852,7 @@
+           <Button
+             type='button'
+             onClick={form.handleSubmit(onSubmit, onInvalid)}
+-            disabled={!isFormInitialized || isSubmitting}
++            disabled={!isFormInitialized || isSubmitting || (trial && !isAdmin)}
+             className='w-full sm:w-auto'
+           >
+             {isSubmitting ? t('Saving...') : t('Save changes')}
+diff --git a/web/src/features/keys/lib/trial.ts b/web/src/features/keys/lib/trial.ts
+new file mode 100644
+--- /dev/null
++++ b/web/src/features/keys/lib/trial.ts
+@@ -0,0 +1,41 @@
++/*
++Copyright (C) 2023-2026 QuantumNous
++
++This program is free software: you can redistribute it and/or modify
++it under the terms of the GNU Affero General Public License as
++published by the Free Software Foundation, either version 3 of the
++License, or (at your option) any later version.
++
++This program is distributed in the hope that it will be useful,
++but WITHOUT ANY WARRANTY; without even the implied warranty of
++MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
++GNU Affero General Public License for more details.
++
++You should have received a copy of the GNU Affero General Public License
++along with this program. If not, see <https://www.gnu.org/licenses/>.
++
++For commercial licensing, please contact support@quantumnous.com
++*/
++import type { ApiKeyFormData } from '../types'
++
++// Validate the converted quota as well: tiny display amounts can round to zero.
++export function trialExpiry(input: {
++  admin: boolean
++  hours: number
++  amount: number
++  payload: ApiKeyFormData
++  groups: string[]
++  models: string[]
++}, now = Date.now()): number | null {
++  const { payload, hours, amount } = input
++  if (!input.admin || !Number.isFinite(amount) || amount <= 0) return null
++  if (!Number.isSafeInteger(hours) || hours <= 0) return null
++  if (payload.unlimited_quota || !Number.isSafeInteger(payload.remain_quota) || payload.remain_quota <= 0) return null
++  if (!payload.group.trim() || payload.group === 'auto' || !input.groups.includes(payload.group)) return null
++  if (!payload.model_limits_enabled || !payload.model_limits.split(',').every(
++    (model) => model.trim() && input.models.includes(model)
++  )) return null
++
++  const expiry = Math.floor(now / 1000) + hours * 3600
++  return Number.isFinite(new Date(expiry * 1000).getTime()) ? expiry : null
++}
+diff --git a/web/src/features/keys/lib/__tests__/trial.test.ts b/web/src/features/keys/lib/__tests__/trial.test.ts
+new file mode 100644
+--- /dev/null
++++ b/web/src/features/keys/lib/__tests__/trial.test.ts
+@@ -0,0 +1,47 @@
++/*
++Copyright (C) 2023-2026 QuantumNous
++
++This program is free software: you can redistribute it and/or modify
++it under the terms of the GNU Affero General Public License as
++published by the Free Software Foundation, either version 3 of the
++License, or (at your option) any later version.
++
++This program is distributed in the hope that it will be useful,
++but WITHOUT ANY WARRANTY; without even the implied warranty of
++MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
++GNU Affero General Public License for more details.
++
++You should have received a copy of the GNU Affero General Public License
++along with this program. If not, see <https://www.gnu.org/licenses/>.
++
++For commercial licensing, please contact support@quantumnous.com
++*/
++import { expect, test } from 'vitest'
++
++import { trialExpiry } from '../trial'
++
++const payload = {
++  name: 'trial', remain_quota: 10, unlimited_quota: false, expired_time: -1,
++  model_limits_enabled: true, model_limits: 'a,b', group: 'fixed',
++  auto_groups: [], cross_group_retry: false, allow_ips: '', allow_user_quota_query: false,
++}
++const input = { admin: true, amount: 1, hours: 2, groups: ['fixed'], models: ['a', 'b'], payload }
++
++test('trial starts at submission and expires in Unix seconds', () => {
++  expect(trialExpiry(input, 1700000000999)).toBe(1700007200)
++})
++
++test('invalid limits or missing permissions block submission', () => {
++  for (const change of [
++    { admin: false }, { amount: 0 }, { amount: Infinity }, { amount: NaN },
++    { hours: -1 }, { hours: 0 }, { hours: 0.5 }, { hours: Infinity },
++    { hours: Number.MAX_SAFE_INTEGER }, { groups: [] }, { models: ['a'] },
++  ]) expect(trialExpiry({ ...input, ...change })).toBeNull()
++})
++
++test('unrestricted or rounded-down payloads cannot become trials', () => {
++  for (const change of [
++    { unlimited_quota: true }, { remain_quota: 0 }, { remain_quota: Infinity },
++    { model_limits_enabled: false }, { model_limits: '' }, { group: 'auto' },
++  ]) expect(trialExpiry({ ...input, payload: { ...payload, ...change } })).toBeNull()
++})
+diff --git a/web/src/i18n/locales/en.json b/web/src/i18n/locales/en.json
+--- a/web/src/i18n/locales/en.json
++++ b/web/src/i18n/locales/en.json
+@@ -1,5 +1,9 @@
+ {
+   "translation": {
++    "Trial API key": "Trial API key",
++    "Trial duration (hours)": "Trial duration (hours)",
++    "Usage draws on the creator’s balance. Time starts immediately on creation, not on first use.": "Usage draws on the creator’s balance. Time starts immediately on creation, not on first use.",
++    "Enter a positive quota and whole hours, then select a fixed group and at least one model.": "Enter a positive quota and whole hours, then select a fixed group and at least one model.",
+     "360": "360",
+     "1000": "1000",
+     "10000": "10000",
+diff --git a/web/src/i18n/locales/zh.json b/web/src/i18n/locales/zh.json
+--- a/web/src/i18n/locales/zh.json
++++ b/web/src/i18n/locales/zh.json
+@@ -1,5 +1,9 @@
+ {
+   "translation": {
++    "Trial API key": "试用令牌",
++    "Trial duration (hours)": "试用时长（小时）",
++    "Usage draws on the creator’s balance. Time starts immediately on creation, not on first use.": "用量从创建者余额扣除。创建后立即计时，不从首次使用开始。",
++    "Enter a positive quota and whole hours, then select a fixed group and at least one model.": "请输入正额度和正整数小时数，选择固定分组及至少一个模型。",
+     "360": "360",
+     "1000": "1000",
+     "10000": "10000",
+diff --git a/web/src/i18n/locales/zh-TW.json b/web/src/i18n/locales/zh-TW.json
+--- a/web/src/i18n/locales/zh-TW.json
++++ b/web/src/i18n/locales/zh-TW.json
+@@ -1,5 +1,9 @@
+ {
+   "translation": {
++    "Trial API key": "試用權杖",
++    "Trial duration (hours)": "試用時長（小時）",
++    "Usage draws on the creator’s balance. Time starts immediately on creation, not on first use.": "用量從建立者餘額扣除。建立後立即計時，不從首次使用開始。",
++    "Enter a positive quota and whole hours, then select a fixed group and at least one model.": "請輸入正額度和正整數小時數，選擇固定群組及至少一個模型。",
+     "360": "360",
+     "1000": "1000",
+     "10000": "10000",
+diff --git a/web/src/i18n/locales/ja.json b/web/src/i18n/locales/ja.json
+--- a/web/src/i18n/locales/ja.json
++++ b/web/src/i18n/locales/ja.json
+@@ -1,5 +1,9 @@
+ {
+   "translation": {
++    "Trial API key": "試用 API キー",
++    "Trial duration (hours)": "試用時間（時間）",
++    "Usage draws on the creator’s balance. Time starts immediately on creation, not on first use.": "作成者の残高から消費されます。初回使用時ではなく作成時から計時します。",
++    "Enter a positive quota and whole hours, then select a fixed group and at least one model.": "正の枠と正の整数時間を入力し、固定グループと少なくとも一つのモデルを選択してください。",
+     "360": "360",
+     "1000": "1000",
+     "10000": "10000",
+diff --git a/web/src/i18n/locales/fr.json b/web/src/i18n/locales/fr.json
+--- a/web/src/i18n/locales/fr.json
++++ b/web/src/i18n/locales/fr.json
+@@ -1,5 +1,9 @@
+ {
+   "translation": {
++    "Trial API key": "Clé API d’essai",
++    "Trial duration (hours)": "Durée de l’essai (heures)",
++    "Usage draws on the creator’s balance. Time starts immediately on creation, not on first use.": "Le solde du créateur est débité à l’usage. Le délai court dès la création, pas à la première utilisation.",
++    "Enter a positive quota and whole hours, then select a fixed group and at least one model.": "Saisissez un quota positif et un nombre entier positif d’heures, puis choisissez un groupe fixe et au moins un modèle.",
+     "360": "360",
+     "1000": "1000",
+     "10000": "10000",
+diff --git a/web/src/i18n/locales/ru.json b/web/src/i18n/locales/ru.json
+--- a/web/src/i18n/locales/ru.json
++++ b/web/src/i18n/locales/ru.json
+@@ -1,5 +1,9 @@
+ {
+   "translation": {
++    "Trial API key": "Пробный ключ API",
++    "Trial duration (hours)": "Срок действия (часы)",
++    "Usage draws on the creator’s balance. Time starts immediately on creation, not on first use.": "Расходы списываются с баланса создателя. Срок начинается при создании, а не при первом использовании.",
++    "Enter a positive quota and whole hours, then select a fixed group and at least one model.": "Укажите положительную квоту и целое положительное число часов, выберите фиксированную группу и хотя бы одну модель.",
+     "360": "360",
+     "1000": "1000",
+     "10000": "10000",
+diff --git a/web/src/i18n/locales/vi.json b/web/src/i18n/locales/vi.json
+--- a/web/src/i18n/locales/vi.json
++++ b/web/src/i18n/locales/vi.json
+@@ -1,5 +1,9 @@
+ {
+   "translation": {
++    "Trial API key": "Khóa API dùng thử",
++    "Trial duration (hours)": "Thời gian dùng thử (giờ)",
++    "Usage draws on the creator’s balance. Time starts immediately on creation, not on first use.": "Chi phí trừ vào số dư của người tạo. Thời gian tính từ lúc tạo, không phải lần dùng đầu tiên.",
++    "Enter a positive quota and whole hours, then select a fixed group and at least one model.": "Nhập hạn mức dương và số giờ nguyên dương, chọn nhóm cố định và ít nhất một mô hình.",
+     "360": "360",
+     "1000": "1000",
+     "10000": "10000",

@@ -1,0 +1,111 @@
+diff --git a/service/group.go b/service/group.go
+--- a/service/group.go
++++ b/service/group.go
+@@ -14,3 +14,32 @@
++// A business profile names permissions, never a billable channel. Only the
++// administrator assigns it; each token must still select one real pool.
++func BusinessGroups(profile string) map[string]string {
++	var groups []string
++	switch profile {
++	case "biz-cd":
++		groups = []string{"default", "distill"}
++	case "biz-cl":
++		groups = []string{"default", "lab-exp"}
++	case "biz-dl":
++		groups = []string{"distill", "lab-exp"}
++	case "biz-cdl":
++		groups = []string{"default", "distill", "lab-exp"}
++	default:
++		return nil
++	}
++	labels := map[string]string{"default": "Coding", "distill": "Distillation", "lab-exp": "Lab"}
++	allowed := make(map[string]string)
++	for _, name := range groups {
++		if ratio_setting.ContainsGroupRatio(name) {
++			allowed[name] = labels[name]
++		}
++	}
++	return allowed
++}
++
+ func GetUserUsableGroups(userGroup string) map[string]string {
++	if groups := BusinessGroups(userGroup); groups != nil {
++		return groups
++	}
+ 	groupsCopy := setting.GetUserUsableGroupsCopy()
+ 	if userGroup != "" {
+diff --git a/controller/token.go b/controller/token.go
+--- a/controller/token.go
++++ b/controller/token.go
+@@ -92,3 +92,26 @@
++func validateBusinessToken(c *gin.Context, token *model.Token) bool {
++	group, err := getTokenRequestUserGroup(c)
++	if err != nil {
++		common.ApiError(c, err)
++		return false
++	}
++	if service.BusinessGroups(group) == nil && group != "default" && group != "distill" && group != "lab-exp" {
++		return true
++	}
++	if token.Group == "" {
++		if service.BusinessGroups(group) != nil {
++			common.ApiErrorT(c, "Select a group")
++			return false
++		}
++		token.Group = group
++	}
++	if !service.GroupInUserUsableGroups(group, token.Group) {
++		common.ApiErrorT(c, "Auto group {{group}} is unavailable or unauthorized", map[string]any{"group": token.Group})
++		return false
++	}
++	return true
++}
++
+ func setTokenAutoGroups(c *gin.Context, token *model.Token, groups []string) bool {
+ 	if len(groups) == 0 {
+ 		if err := token.SetAutoGroups(nil); err != nil {
+@@ -336,3 +359,6 @@
++	if !validateBusinessToken(c, &token) {
++		return
++	}
+ 	if token.Group == "auto" {
+ 		if !setTokenAutoGroups(c, &token, request.AutoGroups.Groups) {
+ 			return
+@@ -448,5 +474,8 @@
+ 	if statusOnly != "" {
+ 		cleanToken.Status = token.Status
+ 	} else {
++		if !validateBusinessToken(c, &token) {
++			return
++		}
+ 		// If you add more fields, please also update token.Update()
+ 		cleanToken.Name = token.Name
+diff --git a/middleware/auth.go b/middleware/auth.go
+--- a/middleware/auth.go
++++ b/middleware/auth.go
+@@ -622,4 +622,9 @@
+ 		userGroup := userCache.Group
+ 		tokenGroup := token.Group
++		if tokenGroup == "" && service.BusinessGroups(userGroup) != nil {
++			// Legacy ungrouped keys must never inherit a privileged pool.
++			tokenGroup = "default"
++			token.Group = tokenGroup
++		}
+ 		if tokenGroup != "" {
+ 			// check common.UserUsableGroups[userGroup]
+diff --git a/web/src/features/users/components/users-mutate-drawer.tsx b/web/src/features/users/components/users-mutate-drawer.tsx
+--- a/web/src/features/users/components/users-mutate-drawer.tsx
++++ b/web/src/features/users/components/users-mutate-drawer.tsx
+@@ -34,3 +34,4 @@
++import { BusinessAccess } from './business-access'
+ import { PermissionMatrix } from '@/components/permission-matrix'
+ import { Button } from '@/components/ui/button'
+ import { Combobox } from '@/components/ui/combobox'
+@@ -423,5 +424,6 @@
+                         <FormLabel>{t('Group')}</FormLabel>
++                        <BusinessAccess groups={groups} value={field.value} onChange={field.onChange} />
+                         <FormControl>
+                           <Combobox
+-                            options={groups.map((group) => ({
++                            options={groups.concat(['biz-cd', 'biz-cl', 'biz-dl', 'biz-cdl'].filter(g => g === field.value && !groups.includes(g))).map((group) => ({
+                               value: group,

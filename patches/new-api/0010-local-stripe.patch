@@ -1,0 +1,151 @@
+diff --git a/controller/payment_webhook_availability.go b/controller/payment_webhook_availability.go
+--- a/controller/payment_webhook_availability.go
++++ b/controller/payment_webhook_availability.go
+@@ -17,11 +17,9 @@
+ 	}
+-	return strings.TrimSpace(setting.StripeApiSecret) != "" &&
+-		strings.TrimSpace(setting.StripeWebhookSecret) != "" &&
+-		strings.TrimSpace(setting.StripePriceId) != ""
++	return sandboxConfigured()
+ }
+ 
+ func isStripeWebhookConfigured() bool {
+-	return strings.TrimSpace(setting.StripeWebhookSecret) != ""
++	return sandboxConfigured()
+ }
+ 
+ func isStripeWebhookEnabled() bool {
+diff --git a/controller/topup_stripe.go b/controller/topup_stripe.go
+--- a/controller/topup_stripe.go
++++ b/controller/topup_stripe.go
+@@ -8,2 +8,4 @@
+ 	"net/http"
++	"os"
++	"math"
+ 	"strconv"
+@@ -27,2 +29,9 @@
+ var stripeAdaptor = &StripeAdaptor{}
++
++func sandboxConfigured() bool {
++	k := os.Getenv("STRIPE_SECRET_KEY")
++	return (strings.HasPrefix(k, "sk_test_") || strings.HasPrefix(k, "rk_test_")) &&
++		strings.HasPrefix(os.Getenv("STRIPE_WEBHOOK_SECRET"), "whsec_") &&
++		strings.HasPrefix(os.Getenv("STRIPE_PRICE_ID"), "price_")
++}
+ 
+@@ -102,2 +102,6 @@
+-	chargedMoney := GetChargedAmount(float64(req.Amount), *user)
++	if !isStripeTopUpEnabled() || req.Amount < 1 || getStripePayMoney(float64(req.Amount), user.Group) != float64(req.Amount) {
++		paymentError(c, common.NewMessage("Stripe sandbox requires USD unit pricing"))
++		return
++	}
++	chargedMoney := float64(req.Amount)
+ 	if rejectInvalidCreditedQuota(c, id,
+@@ -113,3 +113,3 @@
+ 	if err != nil {
+-		logger.LogError(c.Request.Context(), common.LogText("Stripe failed to create Checkout Session user_id=%d trade_no=%s amount=%d error=%q", id, referenceId, req.Amount, err.Error()))
+-		paymentError(c, common.NewMessage("Failed to start payment"))
++		reason := "网络或 SDK 错误"
++		var se *stripe.Error
++		if errors.As(err, &se) {
++			reason = fmt.Sprintf("HTTP %d / %s", se.HTTPStatusCode, se.Type)
++			switch se.Param {
++			case "line_items[0][price]", "invoice_creation", "customer", "customer_email", "success_url", "cancel_url", "payment_method_types":
++				reason += " / " + se.Param
++			}
++			if se.Code != "" { reason += " / " + string(se.Code) }
++		} else if err.Error() == "expected sandbox USD 1.00 one-time price" {
++			reason = "请检查沙盒价格是否为一次性 1 美元"
++		}
++		c.JSON(http.StatusOK, gin.H{"success": false, "message": "Stripe Checkout: " + reason, "data": nil})
+ 		return
+ 	}
+@@ -179,4 +179,3 @@
+ 	signature := c.GetHeader("Stripe-Signature")
+-	logger.LogInfo(ctx, common.LogText("Stripe webhook received request path=%q client_ip=%s signature=%q body=%q", c.Request.RequestURI, c.ClientIP(), signature, string(payload)))
+-	event, err := webhook.ConstructEventWithOptions(payload, signature, setting.StripeWebhookSecret, webhook.ConstructEventOptions{
++	event, err := webhook.ConstructEventWithOptions(payload, signature, os.Getenv("STRIPE_WEBHOOK_SECRET"), webhook.ConstructEventOptions{
+ 		IgnoreAPIVersionMismatch: true,
+@@ -186,11 +186,31 @@
+-		logger.LogWarn(ctx, common.LogText("Stripe webhook signature verification failed path=%q client_ip=%s error=%q", c.Request.RequestURI, c.ClientIP(), err.Error()))
+-		c.AbortWithStatus(http.StatusBadRequest)
++		c.AbortWithStatus(http.StatusUnauthorized)
+ 		return
+ 	}
+ 
++	if event.Livemode || event.Data == nil || event.Data.Object == nil {
++		c.AbortWithStatus(400); return
++	}
++	if event.Type == stripe.EventTypeCheckoutSessionCompleted || event.Type == stripe.EventTypeCheckoutSessionAsyncPaymentSucceeded {
++		ref := event.GetObjectValue("client_reference_id")
++		if !strings.HasPrefix(ref, "ref_") || event.GetObjectValue("payment_status") != "paid" {
++			c.Status(200); return
++		}
++		LockOrder(ref)
++		defer UnlockOrder(ref)
++		order := model.GetTopUpByTradeNo(ref)
++		if order == nil { c.AbortWithStatus(503); return }
++		amount, parseErr := strconv.ParseInt(event.GetObjectValue("amount_total"), 10, 64)
++		if order.PaymentProvider != model.PaymentProviderStripe || event.GetObjectValue("mode") != "payment" || event.GetObjectValue("status") != "complete" || event.GetObjectValue("currency") != "usd" || parseErr != nil || amount <= 0 || amount != int64(math.Round(order.Money*100)) {
++			c.AbortWithStatus(400); return
++		}
++		if order.Status == common.TopUpStatusSuccess { c.Status(200); return }
++		if order.Status != common.TopUpStatusPending || model.Recharge(ref, event.GetObjectValue("customer"), c.ClientIP()) != nil {
++			c.AbortWithStatus(503); return
++		}
++		c.Status(200); return
++	}
+ 	callerIp := c.ClientIP()
+ 	logger.LogInfo(ctx, common.LogText("Stripe webhook signature verified event_type=%s client_ip=%s path=%q", string(event.Type), callerIp, c.Request.RequestURI))
+ 	switch event.Type {
+-	case stripe.EventTypeCheckoutSessionCompleted:
+-		sessionCompleted(ctx, event, callerIp)
+ 	case stripe.EventTypeCheckoutSessionExpired:
+ 		sessionExpired(ctx, event)
+-	case stripe.EventTypeCheckoutSessionAsyncPaymentSucceeded:
+-		sessionAsyncPaymentSucceeded(ctx, event, callerIp)
+ 	case stripe.EventTypeCheckoutSessionAsyncPaymentFailed:
+@@ -359,6 +359,7 @@
+-	if !strings.HasPrefix(setting.StripeApiSecret, "sk_") && !strings.HasPrefix(setting.StripeApiSecret, "rk_") {
++	if !sandboxConfigured() {
+ 		return "", errors.New("invalid Stripe API key")
+ 	}
+ 
+-	stripe.Key = setting.StripeApiSecret
++	successURL = "http://127.0.0.1:13016/wallet"
++	cancelURL = successURL
+ 
+@@ -379,7 +379,8 @@
+-				Price:    stripe.String(setting.StripePriceId),
++				Price:    stripe.String(os.Getenv("STRIPE_PRICE_ID")),
+ 				Quantity: stripe.Int64(amount),
+ 			},
+ 		},
+ 		Mode:                stripe.String(string(stripe.CheckoutSessionModePayment)),
+-		AllowPromotionCodes: stripe.Bool(setting.StripePromotionCodesEnabled),
++		AllowPromotionCodes: stripe.Bool(false),
++		InvoiceCreation: &stripe.CheckoutSessionInvoiceCreationParams{Enabled: stripe.Bool(true)},
+ 	}
+@@ -397,6 +397,13 @@
+-	result, err := session.New(params)
++	// Use standard Checkout for this sandbox session only, retaining paid invoices.
++	params.AddExtra("managed_payments[enabled]", "false")
++	params.SetIdempotencyKey(referenceId)
++	client := session.Client{B: stripe.GetBackend(stripe.APIBackend), Key: os.Getenv("STRIPE_SECRET_KEY")}
++	result, err := client.New(params)
+ 	if err != nil {
+ 		return "", err
+ 	}
++	if result.Livemode || result.Currency != "usd" || result.AmountTotal != amount*100 {
++		return "", errors.New("expected sandbox USD 1.00 one-time price")
++	}
+ 
+ 	return result.URL, nil
+diff --git a/setting/payment_stripe.go b/setting/payment_stripe.go
+--- a/setting/payment_stripe.go
++++ b/setting/payment_stripe.go
+@@ -5,3 +5,3 @@
+ var StripePriceId = ""
+-var StripeUnitPrice = 8.0
++var StripeUnitPrice = 1.0
+ var StripeMinTopUp = 1

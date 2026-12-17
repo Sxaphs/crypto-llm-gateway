@@ -1,0 +1,106 @@
+diff --git a/web/src/lib/site-mode.ts b/web/src/lib/site-mode.ts
+new file mode 100644
+--- /dev/null
++++ b/web/src/lib/site-mode.ts
+@@ -0,0 +1,11 @@
++// Presentation only: authorization remains with the gateway and New API.
++const host = window.location.hostname.toLowerCase().replace(/\.$/, '')
++export const publicSite = host === 'gateway.example' || host.endsWith('.gateway.example')
++export function siteLabel(server?: string) {
++  if (publicSite) return '正式用户端'
++  if (!['localhost', '127.0.0.1', '[::1]'].includes(host)) return '独立站点'
++  if (server?.replace(/\/$/, '') === 'https://gateway.example') return '生产环境管理后台'
++  if (window.location.port === '13013') return '生产环境管理后台'
++  return '本地测试'
++}
+diff --git a/web/src/hooks/use-admin.ts b/web/src/hooks/use-admin.ts
+--- a/web/src/hooks/use-admin.ts
++++ b/web/src/hooks/use-admin.ts
+@@ -19,3 +19,4 @@
++import { publicSite } from '@/lib/site-mode'
+ import { ROLE } from '@/lib/roles'
+ /**
+  * Hook for checking admin privileges
+@@ -28,4 +29,4 @@
+ export function useIsAdmin(): boolean {
+   const { user } = useAuthStore((state) => state.auth)
+-  return (user?.role ?? 0) >= ROLE.ADMIN
++  return !publicSite && (user?.role ?? 0) >= ROLE.ADMIN
+ }
+diff --git a/web/src/hooks/use-sidebar-data.ts b/web/src/hooks/use-sidebar-data.ts
+--- a/web/src/hooks/use-sidebar-data.ts
++++ b/web/src/hooks/use-sidebar-data.ts
+@@ -51,3 +51,5 @@
++import { publicSite } from '@/lib/site-mode'
++
+ export function useSidebarData(badges: SidebarBadges = {}): SidebarData {
+   const { t } = useTranslation()
+ 
+@@ -54,2 +56,2 @@
+-  return {
++  const data: SidebarData = {
+     navGroups: [
+@@ -183,3 +185,10 @@
+     ],
+   }
++  if (publicSite) {
++    data.navGroups = data.navGroups.filter(group => group.id !== 'admin')
++    for (const group of data.navGroups) {
++      group.items = group.items.filter(item => !('url' in item && item.url === '/usage-logs/audit'))
++    }
++  }
++  return data
+ }
+diff --git a/web/src/components/layout/components/app-header.tsx b/web/src/components/layout/components/app-header.tsx
+--- a/web/src/components/layout/components/app-header.tsx
++++ b/web/src/components/layout/components/app-header.tsx
+@@ -19,2 +19,4 @@
++import { siteLabel, publicSite } from '@/lib/site-mode'
++import { useStatus } from '@/hooks/use-status'
+ import { ConfigDrawer } from '@/components/config-drawer'
+ import { LanguageSwitcher } from '@/components/language-switcher'
+@@ -31,4 +33,13 @@
+ import { SystemBrand } from './system-brand'
+ import { TopNav } from './top-nav'
++
++function SiteBadge() {
++  const { status } = useStatus()
++  const label = siteLabel(status?.server_address)
++  const color = publicSite ? 'text-teal-700 bg-teal-50' : label === '本地测试' ? 'text-slate-700 bg-slate-100' : 'text-amber-900 bg-amber-100'
++  return <span className={`shrink-0 rounded px-2 py-1 text-xs font-medium ${color}`}>
++    {label}
++  </span>
++}
+ 
+@@ -117,6 +128,7 @@
+         <SystemBrand variant='inline' />
+-        <SystemUpdateAction presentation='version' />
++        {!publicSite && <SystemUpdateAction presentation='version' />}
+       </div>
+ 
++      <SiteBadge />
+       {leftContent ? (
+         <div className='ms-2 flex items-center'>{leftContent}</div>
+diff --git a/web/src/features/dashboard/index.tsx b/web/src/features/dashboard/index.tsx
+--- a/web/src/features/dashboard/index.tsx
++++ b/web/src/features/dashboard/index.tsx
+@@ -34,1 +34,2 @@
++import { publicSite } from '@/lib/site-mode'
+ import { ROLE } from '@/lib/roles'
+@@ -251,3 +252,3 @@
+   const meta = SECTION_META[activeSection] ?? SECTION_META.overview
+-  const isAdmin = Boolean(userRole && userRole >= ROLE.ADMIN)
++  const isAdmin = !publicSite && Boolean(userRole && userRole >= ROLE.ADMIN)
+   const visibleSections = useMemo(
+diff --git a/web/src/features/dashboard/components/overview/overview-dashboard.tsx b/web/src/features/dashboard/components/overview/overview-dashboard.tsx
+--- a/web/src/features/dashboard/components/overview/overview-dashboard.tsx
++++ b/web/src/features/dashboard/components/overview/overview-dashboard.tsx
+@@ -57,1 +57,2 @@
++import { publicSite } from '@/lib/site-mode'
+ import { ROLE } from '@/lib/roles'
+@@ -481,3 +482,3 @@
+   const usedQuota = Number(user?.used_quota ?? 0)
+-  const isAdmin = Boolean(user?.role && user.role >= ROLE.ADMIN)
++  const isAdmin = !publicSite && Boolean(user?.role && user.role >= ROLE.ADMIN)
+ 
+   const apiKeysQuery = useQuery({

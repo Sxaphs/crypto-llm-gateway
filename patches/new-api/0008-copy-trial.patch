@@ -1,0 +1,45 @@
+diff --git a/web/src/features/keys/components/data-table-row-actions.tsx b/web/src/features/keys/components/data-table-row-actions.tsx
+--- a/web/src/features/keys/components/data-table-row-actions.tsx
++++ b/web/src/features/keys/components/data-table-row-actions.tsx
+@@ -54,2 +54,4 @@
+ import { copyToClipboard } from '@/lib/copy-to-clipboard'
++import { formatQuotaWithCurrency } from '@/lib/currency'
++import { useIsAdmin } from '@/hooks/use-admin'
+ import { handleServerError } from '@/lib/handle-server-error'
+@@ -92,2 +94,9 @@
+   const isEnabled = apiKey.status === API_KEY_STATUS.ENABLED
++  const admin = useIsAdmin()
++  const models = (apiKey.model_limits ?? '').split(',').map(m => m.trim()).filter(Boolean)
++  const canShareTrial = admin && isEnabled && !apiKey.unlimited_quota &&
++    apiKey.remain_quota > 0 && apiKey.expired_time > Date.now() / 1000 &&
++    apiKey.model_limits_enabled && models.length > 0 && apiKey.group && apiKey.group !== 'auto'
+   const { chatPresets, serverAddress } = useChatPresets()
+@@ -221,4 +230,30 @@
+         modal={false}
+       >
++        {canShareTrial && (
++          <DropdownMenuItem disabled={isRealKeyLoading} onClick={async () => {
++            const key = await resolveRealKey(apiKey.id)
++            if (!key) return
++            if (apiKey.expired_time <= Date.now() / 1000) return void toast.error('令牌已过期')
++            const expiry = new Date(apiKey.expired_time * 1000).toISOString().replace('T', ' ').slice(0, 19)
++            const group = apiKey.group === 'default' ? 'Coding' : apiKey.group === 'distill' ? '蒸馏' : apiKey.group
++            const info = [
++              'DemoGateway API 测试信息',
++              'OpenAI Base URL：https://api.gateway.example/v1',
++              'Anthropic Base URL：https://api.gateway.example',
++              `API Key：${key.startsWith('sk-') ? key : 'sk-' + key}`,
++              `可用模型：${models.join('、')}`,
++              `令牌剩余额度：${formatQuotaWithCurrency(apiKey.remain_quota)}`,
++              `截止时间：${expiry} UTC`,
++              `分组：${group}`,
++            ].join('\n')
++            const ok = await copyToClipboard(info)
++            if (ok) toast.success('已复制测试信息（含完整令牌），请仅私发给测试人')
++            else toast.error('复制失败，请检查剪贴板权限')
++          }}>
++            一键复制测试信息
++          </DropdownMenuItem>
++        )}
+         <DropdownMenuItem
+           disabled={isRealKeyLoading}

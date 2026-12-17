@@ -1,0 +1,73 @@
+diff --git a/router/api-router.go b/router/api-router.go
+--- a/router/api-router.go
++++ b/router/api-router.go
+@@ -23,3 +23,7 @@
+ 	apiRouter.Use(middleware.GlobalAPIRateLimit())
++	supply := apiRouter.Group("/admin/supply", middleware.RootAuth())
++	for _, method := range []string{"GET", "POST", "PATCH"} {
++		supply.Handle(method, "/*action", supplyWorkspace)
++	}
+ 	anonymousRequestBodyLimit := middleware.AnonymousRequestBodyLimit()
+ 	{
+diff --git a/web/src/features/channels/index.tsx b/web/src/features/channels/index.tsx
+--- a/web/src/features/channels/index.tsx
++++ b/web/src/features/channels/index.tsx
+@@ -19,3 +19,5 @@
++import { useState } from 'react'
++import { api } from '@/lib/api'
++import supplyHtml from './supply'
++import { Button } from '@/components/ui/button'
+ import { useQuery } from '@tanstack/react-query'
+ import { Link } from '@tanstack/react-router'
+ import { Settings2 } from 'lucide-react'
+@@ -43,4 +45,7 @@
+   const isRoot = useAuthStore(
+     (state) => state.auth.user?.role === ROLE.SUPER_ADMIN
+   )
++  const uid = useAuthStore((state) => state.auth.user?.id)
++  const [workspace, setWorkspace] = useState(false)
++  const showSupply = isRoot && !!uid && workspace
+   const channelOpsQuery = useQuery({
+@@ -93,10 +98,24 @@
+-            <span className='truncate'>{t('Channels')}</span>
+-            {retryBadge}
++            <span className='truncate'>{showSupply ? '供应链管理' : t('Channels')}</span>
++            {!showSupply && retryBadge}
+           </span>
+         </SectionPageLayout.Title>
+         <SectionPageLayout.Actions>
+-          <ChannelsPrimaryButtons />
++          {isRoot && uid && (
++            <Button variant='outline' onClick={() => setWorkspace(!workspace)}>
++              {showSupply ? '返回渠道管理' : '供应链管理'}
++            </Button>
++          )}
++          {!showSupply && <ChannelsPrimaryButtons />}
+         </SectionPageLayout.Actions>
+         <SectionPageLayout.Content>
+-          <ChannelsTable />
++          {showSupply ? (
++            <iframe
++              title='供应链管理'
++              className='w-full flex-1 rounded-xl border'
++              style={{ height: 'calc(100dvh - 160px)' }}
++              srcDoc={supplyHtml}
++              onLoad={(event) => {
++                const frame = event.currentTarget.contentWindow
++                if (!frame || frame.location.href !== 'about:srcdoc') return
++                frame.dispatchEvent(new CustomEvent('supply-connect', {
++                  detail: async (path: string, method: string, data: unknown, signal: AbortSignal) => {
++                    if (!/^[a-zA-Z0-9_/-]+$/.test(path)) throw 400
++                    try {
++                      const response = await api.request({url: '/api/admin/supply/' + path, method, data, signal})
++                      return response.data
++                    } catch (err) {
++                      throw (err as {response?: {status: number}}).response?.status ?? 503
++                    }
++                  },
++                }))
++              }}
++              referrerPolicy='no-referrer'
++            />
++          ) : <ChannelsTable />}
+         </SectionPageLayout.Content>

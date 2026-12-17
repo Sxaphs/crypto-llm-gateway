@@ -47,7 +47,7 @@ EPAY_EXACT_QUOTA_ENABLED=true
 - 校验 `pid == EpayId`、`out_trade_no` 非空、`trade_status=TRADE_SUCCESS`；`credit_quota` 必须为正十进制整数，并经 `WalletQuotaFromDecimalStrict` 限制在 int/钱包额度范围内。
 - `out_trade_no` 作为 New API 的 `tradeNo`；`type` 仅用于更新实际支付方式。`settled_usd` 可选，非空时必须是非负 decimal 且可表示为有限 float64，结算时更新 `TopUp.Money` 供记录。
 - HMAC 路径调用新增的 `model.RechargeEpayExact`，只使用本次 `credit_quota`，不使用建单 `Amount`；其余订单状态、错误处理及成功响应保持原流程。
-- 回调参数日志脱敏 `sign`、`signature`、key/secret 字段；GET 日志只记录 URL path，不记录可能带签名的 query；建单日志不再输出带签名的支付 URL。
+- 日志隐藏签名和密钥。GET 请求只记录路径，建单时不记录带签名的支付链接。
 
 ### `model/topup.go`
 
@@ -60,7 +60,7 @@ EPAY_EXACT_QUOTA_ENABLED=true
 
 ### 新增测试
 
-- `controller/topup_gmpay_test.go`：固定 HMAC 向量、篡改/错误 key/大写签名拒绝、精确字段和钱包范围校验、401 响应辅助函数、日志字段脱敏。
+- `controller/topup_gmpay_test.go`：测试 HMAC 验签、金额和钱包范围、401 响应及日志敏感字段过滤。
 - `controller/payment_webhook_availability_test.go`：更新上游 EPay 回调测试，无效/缺失 MD5 签名及含分隔符的歧义参数均断言 HTTP 401；合法非成功事件仍断言 HTTP 200。
 - `model/topup_exact_test.go`：精确 quota 入账、`settled_usd` 记录、相同及不同 quota 重复回调幂等、非法 quota 不入账。
 

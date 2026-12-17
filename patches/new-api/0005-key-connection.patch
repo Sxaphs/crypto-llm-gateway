@@ -1,0 +1,18 @@
+diff --git a/web/src/features/keys/index.tsx b/web/src/features/keys/index.tsx
+--- a/web/src/features/keys/index.tsx
++++ b/web/src/features/keys/index.tsx
+@@ -23,3 +23,4 @@
++import { ConnectionGuide } from './components/connection-guide'
+ import { ApiKeysDialogs } from './components/api-keys-dialogs'
+ import { ApiKeysPrimaryButtons } from './components/api-keys-primary-buttons'
+ import { ApiKeysProvider } from './components/api-keys-provider'
+@@ -37,3 +38,8 @@
+         <SectionPageLayout.Content>
+-          <ApiKeysTable />
++          <div className='flex h-full flex-col gap-3'>
++            <ConnectionGuide />
++            <div className='min-h-0 flex-1'>
++              <ApiKeysTable />
++            </div>
++          </div>
+         </SectionPageLayout.Content>

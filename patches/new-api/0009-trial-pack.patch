@@ -1,0 +1,11 @@
+diff --git a/web/src/features/keys/components/api-keys-primary-buttons.tsx b/web/src/features/keys/components/api-keys-primary-buttons.tsx
+--- a/web/src/features/keys/components/api-keys-primary-buttons.tsx
++++ b/web/src/features/keys/components/api-keys-primary-buttons.tsx
+@@ -42,2 +42,3 @@
++import { TrialPack } from './trial-pack'
+ import { useApiKeys } from './api-keys-provider'
+ 
+@@ -64,2 +65,3 @@
+     <div className='flex flex-wrap gap-2'>
++      <TrialPack />
+       <Popover>
