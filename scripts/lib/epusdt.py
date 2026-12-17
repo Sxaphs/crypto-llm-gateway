@@ -21,6 +21,7 @@ import json
 import urllib.error
 import urllib.parse
 import urllib.request
+from decimal import Decimal
 from typing import Any, Dict, List, Optional
 
 
@@ -65,7 +66,7 @@ class EpusdtAdminClient:
             raise EpusdtError(f"连接失败 {method} {path}: {exc.reason}") from exc
 
         try:
-            return json.loads(raw) if raw else {}
+            return json.loads(raw, parse_float=Decimal) if raw else {}
         except json.JSONDecodeError as exc:
             raise EpusdtError(f"响应不是 JSON {method} {path}") from exc
 

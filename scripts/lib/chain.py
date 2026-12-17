@@ -3,9 +3,7 @@
 只读，只做转账查询与归一化；绝不写库、绝不补单。金额统一用 decimal.Decimal。
 时间参数一律为 Unix 秒；TronGrid 内部毫秒换算在本模块完成。
 
-TRC20 USDT 主合约: TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t
-ERC20 USDC 主合约: 0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48 (Ethereum chainid=1)
-Polygon USDC 原生合约: 0x3c499c542cEF5E3811e1192ce70d8cC03d5c3359 (chainid=137)
+USDT: Tron / Ethereum 6 位，BSC 18 位。历史 USDC: Ethereum / Polygon 6 位。
 """
 from __future__ import annotations
 
@@ -23,8 +21,20 @@ ERC20_USDC_ETH = "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48"
 ERC20_USDC_POLYGON = "0x3c499c542cEF5E3811e1192ce70d8cC03d5c3359"
 
 
+ERC20_USDT_ETH = "0xdAC17F958D2ee523a2206206994597C13D831ec7"
+BEP20_USDT_BSC = "0x55d398326f99059fF775485246999027B3197955"
+EVM_CHAIN_IDS = {"ethereum": 1, "bsc": 56, "polygon": 137}
+
+
 class ChainError(RuntimeError):
     pass
+
+
+def _amount(value, decimals: int) -> Decimal:
+    raw = str(value)
+    if not raw.isascii() or not raw.isdigit():
+        raise ChainError("无效的链上整数金额")
+    return Decimal(f"{raw}e-{decimals}")
 
 
 def _http_get_json(url: str, timeout: int = 30) -> Dict:
@@ -33,7 +43,7 @@ def _http_get_json(url: str, timeout: int = 30) -> Dict:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             return json.loads(resp.read().decode("utf-8", "replace"))
     except Exception as exc:  # noqa: BLE001
-        raise ChainError(f"链上查询失败: {url}: {exc}") from exc
+        raise ChainError("链上查询失败") from exc
 
 
 def query_trc20_transfers(
@@ -69,22 +79,18 @@ def query_trc20_transfers(
     out: List[Dict] = []
     for item in body.get("data", []):
         token_info = item.get("token_info") or {}
-        decimals = int(token_info.get("decimals", 6) or 6)
-        raw_value = item.get("value") or "0"
-        try:
-            amount = Decimal(str(raw_value)) / (Decimal(10) ** decimals)
-        except Exception:  # noqa: BLE001
-            amount = Decimal("0")
+        if token_info.get("address") != contract or str(token_info.get("decimals", 6)) != "6":
+            raise ChainError("TronGrid 合约或精度不符")
         out.append(
             {
                 "chain": "tron",
                 "tx_hash": item.get("transaction_id", ""),
                 "from": item.get("from", ""),
                 "to": item.get("to", ""),
-                "contract": token_info.get("address", contract),
-                "token": (token_info.get("symbol") or "USDT").upper(),
-                "amount": amount,
-                "confirmed": bool(item.get("confirmed", False)),
+                "contract": contract,
+                "token": "USDT",
+                "amount": _amount(item.get("value"), 6),
+                "confirmed": item.get("confirmed", True) is True,
                 "block_timestamp": int(item.get("block_timestamp", 0) or 0),
                 "block_number": int(item.get("block_number", 0) or 0),
             }
@@ -121,23 +127,26 @@ def query_erc20_transfers(
     qs = urllib.parse.urlencode(params)
     url = f"{ETHERSCAN_V2_BASE}?{qs}"
     body = _http_get_json(url)
-    if body.get("status") != "1":
-        raise ChainError(f"Etherscan 查询失败: {body.get('message', body.get('result', ''))}")
+    if body.get("status") == "0" and body.get("result") == [] and body.get("message") == "No transactions found":
+        return []
+    if body.get("status") != "1" or not isinstance(body.get("result"), list):
+        raise ChainError("Etherscan 查询失败")
+    network = next(name for name, cid in EVM_CHAIN_IDS.items() if cid == chain_id)
+    decimals = 18 if network == "bsc" else 6
     out: List[Dict] = []
-    for item in body.get("result", []):
-        decimals = int(item.get("tokenDecimal", 18) or 18)
+    for item in body["result"]:
         ts = int(item.get("timeStamp", 0) or 0)
         if min_timestamp_sec and ts and ts < min_timestamp_sec:
             continue
         if max_timestamp_sec and ts and ts > max_timestamp_sec:
             continue
-        try:
-            amount = Decimal(str(item.get("value") or "0")) / (Decimal(10) ** decimals)
-        except Exception:  # noqa: BLE001
-            amount = Decimal("0")
+        if (str(item.get("contractAddress")).lower() != contract.lower()
+                or str(item.get("tokenDecimal")) != str(decimals)):
+            raise ChainError("Etherscan 合约或精度不符")
+        amount = _amount(item.get("value"), decimals)
         out.append(
             {
-                "chain": "ethereum" if chain_id == 1 else "polygon",
+                "chain": network,
                 "tx_hash": item.get("hash", ""),
                 "from": item.get("from", ""),
                 "to": item.get("to", ""),
@@ -155,10 +164,17 @@ def query_erc20_transfers(
 def contract_for(network: str, token: str, polygon_contract: str = ERC20_USDC_POLYGON) -> str:
     network = (network or "").lower()
     token = (token or "").lower()
-    if network == "tron" or network == "trc20":
-        return TRC20_USDT_CONTRACT
-    if network in ("ethereum", "eth", "erc20"):
-        return ERC20_USDC_ETH
-    if network in ("polygon", "matic"):
-        return polygon_contract
-    return ""
+    return {
+        ("tron", "usdt"): TRC20_USDT_CONTRACT,
+        ("ethereum", "usdt"): ERC20_USDT_ETH,
+        ("bsc", "usdt"): BEP20_USDT_BSC,
+        # Historical orders only.
+        ("ethereum", "usdc"): ERC20_USDC_ETH,
+        ("polygon", "usdc"): polygon_contract,
+    }.get((canonical_network(network), token), "")
+
+
+def canonical_network(network: str) -> str:
+    network = network.lower()
+    return {"eth": "ethereum", "erc20": "ethereum", "matic": "polygon",
+            "trc20": "tron", "bep20": "bsc", "binance": "bsc"}.get(network, network)

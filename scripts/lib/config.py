@@ -46,7 +46,8 @@ def _load_dotenv() -> None:
         os.environ.setdefault(name, value)
 
 
-_load_dotenv()
+if os.getenv("PAYMENT_SKIP_DOTENV") != "1":
+    _load_dotenv()
 
 
 def _get(key: str, default: str = "") -> str:
@@ -161,7 +162,7 @@ def load_payment_config() -> PaymentConfig:
         site_domain=domain,
         epay_id=epay_id,
         epay_key=_get("EPAY_MD5_KEY", ""),
-        price_cny=float_env("NEW_API_PRICE_CNY", 7.3),
+        price_cny=1.0 if bool_env("COINGECKO_USD_CHECKOUT", False) else float_env("NEW_API_PRICE_CNY", 7.3),
         min_topup=int_env("NEW_API_MIN_TOPUP", 1),
         callback_address=_get("NEW_API_CALLBACK_ADDRESS", f"https://{domain}").rstrip("/"),
         notify_url=_get("NEW_API_NOTIFY_URL", ""),

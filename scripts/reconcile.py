@@ -38,6 +38,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from lib.chain import (  # noqa: E402
     ChainError,
+    EVM_CHAIN_IDS,
+    canonical_network,
     contract_for,
     query_erc20_transfers,
     query_trc20_transfers,
@@ -50,10 +52,13 @@ from lib.report import write_report  # noqa: E402
 
 DEFAULT_WINDOW_SECONDS = 24 * 3600
 AMOUNT_TOLERANCE = Decimal("0.000001")
-CHAIN_AMOUNT_TOLERANCE = Decimal("0")
 ADAPTER_SETTLED_STATUSES = {"settled", "notified"}
 EPUSDT_PAID_STATUS = 2
 NEWAPI_SUCCESS = "success"
+
+
+def same_address(network: Optional[str], left: str, right: str) -> bool:
+    return left == right if canonical_network(network or "") == "tron" else left.lower() == right.lower()
 
 
 def to_decimal(value: Any) -> Optional[Decimal]:
@@ -168,24 +173,25 @@ def query_chain(
     until: int,
 ) -> Tuple[Optional[List[Dict[str, Any]]], str]:
     """返回 (transfers 或 None, error)。None 表示查询失败/不支持。"""
-    network = (network or "").lower()
+    network = canonical_network(network or "")
     token = (token or "").lower()
     if not address:
         return None, "无收款地址"
+    contract = contract_for(network, token, cfg.usdc_polygon_contract) if network == "polygon" else contract_for(network, token)
+    if not contract:
+        return None, f"不支持的币种/链: {token}.{network}"
     try:
         if network == "tron":
             transfers = query_trc20_transfers(
                 address,
-                contract=contract_for(network, token),
+                contract=contract,
                 api_key=cfg.trongrid_api_key,
                 min_timestamp=since,
                 max_timestamp=until,
             )
-        elif network in ("ethereum", "eth", "polygon", "matic"):
-            chain_id = 1 if network in ("ethereum", "eth") else 137
-            contract = contract_for(network, token, cfg.usdc_polygon_contract)
+        elif network in EVM_CHAIN_IDS:
             transfers = query_erc20_transfers(
-                chain_id,
+                EVM_CHAIN_IDS[network],
                 address,
                 contract,
                 cfg.etherscan_api_key,
@@ -206,13 +212,15 @@ def match_chain(
     expected_amount: Optional[Decimal],
 ) -> List[Dict[str, Any]]:
     """有 tx_hash 时也必须同时匹配 to 地址与金额，不得只凭同 hash 任意转账。"""
+    if not tx_hash or not address or expected_amount is None or expected_amount <= 0:
+        return []
     out = []
     for t in transfers:
-        if tx_hash and t["tx_hash"].lower() != tx_hash.lower():
+        if t["tx_hash"].lower() != tx_hash.lower():
             continue
-        if address and t["to"].lower() != address.lower():
+        if not same_address(t.get("chain"), t["to"], address):
             continue
-        if expected_amount is not None and abs(t["amount"] - expected_amount) > CHAIN_AMOUNT_TOLERANCE:
+        if t["amount"] != expected_amount:
             continue
         out.append(t)
     return out
@@ -340,9 +348,9 @@ def check_order(
 
     # ---- 收/付款地址 / tx / token / network / amount ----
     if a is not None and e is not None:
-        a_addr = str(a.get("receive_address", "") or "").lower()
-        e_addr = str(e.get("receive_address", "") or "").lower()
-        if a_addr and e_addr and a_addr != e_addr:
+        a_addr = str(a.get("receive_address") or "")
+        e_addr = str(e.get("receive_address") or "")
+        if a_addr and e_addr and not same_address(a.get("network"), a_addr, e_addr):
             findings.append(f"收款地址不一致 adapter vs epusdt")
         if adapter_settled and not a_addr:
             findings.append("adapter 字段缺失: receive_address")
@@ -352,11 +360,11 @@ def check_order(
             findings.append("tx 不一致 adapter vs epusdt")
         if str(a.get("token", "") or "").lower() and str(e.get("token", "") or "").lower() and str(a["token"]).lower() != str(e["token"]).lower():
             findings.append("token 不一致 adapter vs epusdt")
-        if str(a.get("network", "") or "").lower() and str(e.get("network", "") or "").lower() and str(a["network"]).lower() != str(e["network"]).lower():
+        if str(a.get("network", "") or "").lower() and str(e.get("network", "") or "").lower() and canonical_network(str(a["network"])) != canonical_network(str(e["network"])):
             findings.append("network 不一致 adapter vs epusdt")
         a_amt = row["adapter_actual_amount"]
         e_amt = row["epusdt_actual_amount"]
-        if a_amt is not None and e_amt is not None and abs(a_amt - e_amt) > AMOUNT_TOLERANCE:
+        if a_amt is not None and e_amt is not None and a_amt != e_amt:
             findings.append(f"金额不一致 adapter={a_amt} epusdt={e_amt}")
 
     # ---- payer pending（仅 adapter 已结算时才报，首次结算前链上补 payer 属正常） ----
@@ -405,7 +413,9 @@ def check_order(
         else:
             matched = match_chain(transfers, tx, addr, expect)
             row["chain_found"] = bool(matched)
-            if matched:
+            if len(matched) > 1:
+                findings.append("链上存在多笔匹配转账，无法唯一确认")
+            elif matched:
                 t = matched[0]
                 row["chain_amount"] = str(t["amount"])
                 row["chain_from"] = t["from"]
@@ -414,7 +424,7 @@ def check_order(
                 row["chain_token"] = t["token"]
                 # 付款地址一致性
                 payer = str((a or {}).get("payer_address", "") or "")
-                if payer and t["from"].lower() != payer.lower():
+                if payer and not same_address(network, t["from"], payer):
                     findings.append(f"付款地址不一致 adapter.payer={payer} chain.from={t['from']}")
                 # 合约/链状态
                 if not t["confirmed"]:
@@ -441,23 +451,30 @@ def wallet_inbound_check(
     findings: List[Dict[str, Any]] = []
     if not wallets:
         return findings
-    known_txs = {str(o.get("block_transaction_id", "") or "").lower() for o in adapter_orders.values()}
+    known_txs = {
+        (canonical_network(o.get("network") or ""), (o.get("token") or "").lower(),
+         o["block_transaction_id"].lower())
+        for o in adapter_orders.values() if o.get("block_transaction_id")
+    }
     seen_wallets = set()
     for w in wallets:
-        addr = str(w.get("address", "") or "").strip()
-        network = str(w.get("network", "") or "").lower()
-        wallet_key = (network, addr.lower())
-        if not addr or not network or wallet_key in seen_wallets:
+        addr = str(w.get("address") or "").strip()
+        network = canonical_network(w.get("network") or "")
+        token = (w.get("token") or ("usdc" if network == "polygon" else "usdt")).lower()
+        wallet_key = (network, token, addr if network == "tron" else addr.lower())
+        if not addr or not network:
+            chain_state["complete"] = False
+            continue
+        if wallet_key in seen_wallets:
             continue
         seen_wallets.add(wallet_key)
-        token = "usdt" if network == "tron" else "usdc"
         transfers, err = query_chain(addr, network, token, cfg, since, until)
         if err:
             chain_state["complete"] = False
             continue
         for t in transfers:
-            # 只按已知 tx hash 排除，不得用同地址同金额吞掉无订单入账
-            if t["tx_hash"].lower() in known_txs:
+            recipient = t["to"] if network == "tron" else t["to"].lower()
+            if recipient != wallet_key[2] or (network, token, t["tx_hash"].lower()) in known_txs:
                 continue
             findings.append(
                 {
@@ -509,7 +526,8 @@ def run(argv: List[str]) -> int:
         try:
             for w in epusdt_client.list_wallets():
                 if w.get("address"):
-                    wallets.append({"address": w["address"], "network": w.get("network", "") or ""})
+                    wallets.append({"address": w["address"], "network": w.get("network") or "",
+                                    "token": w.get("token") or ""})
             wallets_ok = True
         except EpusdtError:
             wallets_ok = False

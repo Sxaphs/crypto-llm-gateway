@@ -13,7 +13,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-BASE = "https://hiflowt.ai"
+BASE = "https://video.example.invalid"
 MODEL = os.environ.get("HIFLOW_MODEL", "dreamina-seedance-2-0-260128")
 KEY = os.environ.get("HIFLOW_KEY", "")
 EVIDENCE = Path(__file__).resolve().parents[1] / "acceptance" / "evidence"

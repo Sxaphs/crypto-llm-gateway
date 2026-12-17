@@ -5,7 +5,7 @@
   1. 登录 root 管理员（已手工创建）并生成 access_token；
   2. 配置 SMTP、EmailVerificationEnabled / RegisterEnabled / PasswordRegisterEnabled、
      SystemName / Logo（文字 Logo）、PayAddress、EpayId/EpayKey、Price、MinTopUp、
-     PayMethods（仅 usdt.tron / usdc.ethereum / usdc.polygon）、CustomCallbackAddress；
+     PayMethods（仅 usdt.tron / usdt.bsc / usdt.ethereum）、CustomCallbackAddress；
   3. 配置 1~2 个 OpenAI 兼容渠道 + 1 个豆包视频渠道（channel type 54）；
   4. 从 pricing/model_ratios.json 导入 ModelRatio / CompletionRatio / ModelPrice。
 
@@ -33,6 +33,7 @@ if hasattr(sys.stdout, "reconfigure"):
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from lib.config import (  # noqa: E402
+    bool_env,
     load_channels_config,
     load_doubao_channel,
     load_new_api_config,
@@ -62,8 +63,8 @@ def build_desired_options(cfg: Dict[str, Any]) -> Dict[str, str]:
     pay_methods = json.dumps(
         [
             {"name": "USDT-TRC20", "color": "rgba(var(--semi-teal-5), 1)", "type": "usdt.tron"},
-            {"name": "USDC-ERC20", "color": "rgba(var(--semi-blue-5), 1)", "type": "usdc.ethereum"},
-            {"name": "USDC-Polygon", "color": "rgba(var(--semi-purple-5), 1)", "type": "usdc.polygon"},
+            {"name": "USDT-BEP20 (BSC)", "color": "rgba(var(--semi-purple-5), 1)", "type": "usdt.bsc"},
+            {"name": "USDT-ERC20 (Ethereum)", "color": "rgba(var(--semi-blue-5), 1)", "type": "usdt.ethereum"},
         ],
         ensure_ascii=False,
     )
@@ -78,8 +79,8 @@ def build_desired_options(cfg: Dict[str, Any]) -> Dict[str, str]:
         "RegisterEnabled": _bool_str(site.register_enabled),
         "PasswordRegisterEnabled": _bool_str(site.password_register_enabled),
         "EmailVerificationEnabled": _bool_str(site.email_verification_enabled),
-        # rc.49 内置自定义货币展示：按稳定币标价，不改变结算时的外部汇率折算。
-        "general_setting.quota_display_type": "CUSTOM",
+        # CoinGecko 模式下用户输入 USD，适配器计算应付 USDT。
+        "general_setting.quota_display_type": "USD" if bool_env("COINGECKO_USD_CHECKOUT", False) else "CUSTOM",
         "general_setting.custom_currency_symbol": "USDT",
         "general_setting.custom_currency_exchange_rate": "1.0",
         "PayAddress": pay_address,

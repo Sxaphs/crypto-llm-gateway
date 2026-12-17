@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+import os
 import sys
+
+os.environ["PAYMENT_SKIP_DOTENV"] = "1"
 import unittest
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
@@ -81,6 +84,9 @@ class ReconcileCoreTests(unittest.TestCase):
             "pay": SimpleNamespace(site_domain="example.com", epay_id="1000", epay_key="secret", price_cny=7.3, min_topup=1, callback_address=""),
         }
         options = build_desired_options(cfg)
+        import json
+        self.assertEqual([m["type"] for m in json.loads(options["PayMethods"])],
+                         ["usdt.tron", "usdt.bsc", "usdt.ethereum"])
         self.assertEqual(options["PayAddress"], "https://example.com/crypto-pay")
         self.assertFalse(options["PayAddress"].endswith("submit.php"))
         self.assertEqual(options["general_setting.quota_display_type"], "CUSTOM")

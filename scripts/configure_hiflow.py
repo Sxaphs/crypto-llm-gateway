@@ -39,7 +39,7 @@ payload = {
     "name": (matched or {}).get("name") or "doubao-video",
     "type": 54,
     "key": KEY,
-    "base_url": "https://hiflowt.ai",
+    "base_url": "https://video.example.invalid",
     "models": ",".join(sorted(models)),
     "group": "default",
     "model_mapping": json.dumps({PUBLIC_MODEL: UPSTREAM_MODEL}),
