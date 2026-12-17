@@ -1,0 +1,340 @@
+# 仅远端首次初始化：在项目根去掉下面的注释前缀后执行，再填写空值。禁止覆盖已有 .env。
+# ( set -euC; umask 077; {
+#   for k in POSTGRES_PASSWORD REDIS_PASSWORD SUPPLY_REDIS_PASSWORD SUPPLY_DB_PASSWORD SUPPLY_ADMIN_TOKEN SUPPLY_ENCRYPTION_KEY SESSION_SECRET LITELLM_MASTER_KEY EPAY_HMAC_KEY EPAY_MD5_KEY; do
+#     n=32; prefix=''; case "$k" in LITELLM_MASTER_KEY) prefix=sk-;; EPAY_MD5_KEY) n=16;; esac
+#     value=$(openssl rand -hex "$n")
+#     printf '%s=%s%s\n' "$k" "$prefix" "$value"
+#   done
+#   printf '%s=\n' PUBLIC_BASE_URL PAY_BASE_URL GMPAY_PID GMPAY_SECRET_KEY EPUSDT_ADMIN_USERNAME EPUSDT_ADMIN_PASSWORD NEW_API_ADMIN_USERNAME NEW_API_ADMIN_PASSWORD
+#   printf '%s=\n' TRONGRID_API_KEY ETHERSCAN_API_KEY TELEGRAM_BOT_TOKEN TELEGRAM_CHAT_ID
+#   printf '%s\n' SESSION_COOKIE_SECURE=true USDC_POLYGON_CONTRACT=0x3c499c542cEF5E3811e1192ce70d8cC03d5c3359
+# } > .env )
+name: crypto-llm-prod
+
+x-runtime: &runtime
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options: {max-size: '50m', max-file: '3'}
+  networks: [internal]
+
+x-cache: &cache
+  <<: *runtime
+  image: redis:7-alpine
+  mem_limit: 160m
+  command: [sh, -ec, 'exec redis-server --appendonly yes --appendfsync everysec --maxmemory 80mb --maxmemory-policy noeviction --requirepass "$$REDISCLI_AUTH"']
+  healthcheck:
+    test: [CMD-SHELL, 'redis-cli ping | grep -qx PONG']
+    interval: 10s
+    timeout: 3s
+    retries: 8
+
+x-supply: &supply
+  TZ: UTC
+  SUPPLY_ENCRYPTION_KEY: ${SUPPLY_ENCRYPTION_KEY:?required 64 hex digits}
+  PYTHONDONTWRITEBYTECODE: '1'
+  HOME: /tmp
+  SUPPLY_STATE: /supply/state
+
+x-payment: &payment
+  TZ: UTC
+  EPUSDT_BASE_URL: http://epusdt:8000
+  EPUSDT_ADMIN_USERNAME: ${EPUSDT_ADMIN_USERNAME:?required}
+  EPUSDT_ADMIN_PASSWORD: ${EPUSDT_ADMIN_PASSWORD:?required}
+  TRONGRID_API_KEY: ${TRONGRID_API_KEY:-}
+  ETHERSCAN_API_KEY: ${ETHERSCAN_API_KEY:-}
+  USDC_POLYGON_CONTRACT: ${USDC_POLYGON_CONTRACT:-0x3c499c542cEF5E3811e1192ce70d8cC03d5c3359}
+
+networks:
+  internal:
+    ipam:
+      config: [{subnet: 172.28.250.0/24}]
+  supply: {}
+volumes:
+  postgres-data: {}
+  redis-data: {}
+  supply-redis-data: {}
+  supply-managed-state: {}
+  new-api-data: {}
+  new-api-logs: {}
+  epusdt-data: {}
+  reports: {}
+
+services:
+  postgres:
+    <<: *runtime
+    image: postgres:16-alpine
+    mem_limit: 512m
+    command: [postgres, -c, shared_buffers=96MB, -c, work_mem=2MB, -c, maintenance_work_mem=32MB, -c, max_connections=60]
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?required}
+      TZ: UTC
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./db:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: [CMD, pg_isready, -h, 127.0.0.1, -U, postgres, -d, postgres]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    <<: *cache
+    environment: {REDISCLI_AUTH: '${REDIS_PASSWORD:?required}'}
+    volumes: [redis-data:/data]
+
+  supply-redis:
+    <<: *cache
+    networks: [supply]
+    environment: {REDISCLI_AUTH: '${SUPPLY_REDIS_PASSWORD:?required}'}
+    volumes: [supply-redis-data:/data]
+
+  new-api:
+    <<: *runtime
+    build:
+      context: .
+      dockerfile: new-api/Dockerfile
+      args: {UPSTREAM_TAG: v1.0.0-rc.49}
+    mem_limit: 352m
+    command: [--log-dir, /app/logs]
+    environment:
+      TZ: UTC
+      SQL_DSN: postgresql://postgres:${POSTGRES_PASSWORD:?required}@postgres:5432/new_api?sslmode=disable
+      SQL_MAX_OPEN_CONNS: '20'
+      SQL_MAX_IDLE_CONNS: '5'
+      REDIS_CONN_STRING: redis://:${REDIS_PASSWORD:?required}@redis:6379
+      SESSION_SECRET: ${SESSION_SECRET:?required}
+      SUPPLY_ADMIN_TOKEN: ${SUPPLY_ADMIN_TOKEN:?required}
+      LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:?required}
+      SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-true}
+      SESSION_COOKIE_TRUSTED_URL: ${PUBLIC_BASE_URL:?required}
+      ERROR_LOG_ENABLED: 'true'
+      BATCH_UPDATE_ENABLED: 'true'
+      TRUSTED_PROXIES: 172.28.250.10
+      EPAY_HMAC_KEY: ${EPAY_HMAC_KEY:?required}
+      EPAY_EXACT_QUOTA_ENABLED: 'true'
+      NODE_NAME: new-api-node-1
+    volumes:
+      - new-api-data:/data
+      - new-api-logs:/app/logs
+    networks:
+      internal: {ipv4_address: 172.28.250.40}
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+    healthcheck:
+      test: [CMD-SHELL, 'wget -qO- http://127.0.0.1:3000/api/status | grep -q ''"success":[[:space:]]*true''']
+      interval: 30s
+      timeout: 8s
+      retries: 5
+
+  epusdt:
+    <<: *runtime
+    build:
+      context: .
+      dockerfile: epusdt/Dockerfile
+      args:
+        UPSTREAM_TAG: v2.0.0
+        UPSTREAM_COMMIT: 619cecb11d6bbd1dcdd1b698ee08b37fc722d3e3
+    mem_limit: 224m
+    environment:
+      TZ: UTC
+      PAY_BASE_URL: ${PAY_BASE_URL:?required}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?required}
+      EPUSDT_CONFIG: /run/gmpay/runtime.env
+      EPUSDT_INTERNAL_NOTIFY_URL: http://payment-adapter:8080/callbacks/gmpay
+    tmpfs: [/run/gmpay]
+    entrypoint: [/bin/sh, -ec]
+    command:
+      - |
+        umask 077
+        cat > "$$EPUSDT_CONFIG" <<EOF
+        app_name=epusdt
+        app_uri=$$PAY_BASE_URL
+        log_level=info
+        http_access_log=false
+        sql_debug=false
+        http_listen=:8000
+        static_path=/static
+        runtime_root_path=/data/runtime
+        log_save_path=/data/logs
+        log_max_size=32
+        log_max_age=7
+        max_backups=3
+        db_type=postgres
+        postgres_user=postgres
+        postgres_passwd=$$POSTGRES_PASSWORD
+        postgres_host=postgres
+        postgres_port=5432
+        postgres_database=epusdt
+        postgres_table_prefix=
+        postgres_max_idle_conns=3
+        postgres_max_open_conns=12
+        postgres_max_life_time=6
+        runtime_sqlite_filename=epusdt-runtime.db
+        queue_concurrency=3
+        queue_poll_interval_ms=1000
+        callback_retry_base_seconds=5
+        order_expiration_time=10
+        order_notice_max_retry=10
+        api_rate_url=
+        install=false
+        EOF
+        exec /app/epusdt http start
+    volumes: [epusdt-data:/data]
+    networks:
+      internal: {ipv4_address: 172.28.250.20}
+    depends_on:
+      postgres: {condition: service_healthy}
+    healthcheck:
+      test: [CMD, wget, -qO, /dev/null, 'http://127.0.0.1:8000/payments/gmpay/v1/config']
+      interval: 20s
+      timeout: 5s
+      retries: 5
+
+  payment-adapter:
+    <<: *runtime
+    build: ./adapter
+    image: crypto-llm-prod/payment-adapter:local
+    mem_limit: 192m
+    environment:
+      <<: *payment
+      DATABASE_URL: postgresql+psycopg://postgres:${POSTGRES_PASSWORD:?required}@postgres:5432/adapter
+      NEW_API_DATABASE_URL: postgresql+psycopg://postgres:${POSTGRES_PASSWORD:?required}@postgres:5432/new_api
+      NEW_API_NOTIFY_URL: http://gateway/api/user/epay/notify
+      EPUSDT_CONTAINER_IP: 172.28.250.20
+      EPAY_PID: ${GMPAY_PID:?required}
+      EPAY_MD5_KEY: ${EPAY_MD5_KEY:?required}
+      GMPAY_PID: ${GMPAY_PID:?required}
+      GMPAY_SECRET_KEY: ${GMPAY_SECRET_KEY:?required}
+      EPAY_HMAC_KEY: ${EPAY_HMAC_KEY:?required}
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:?required}
+      QUOTA_PER_USD: '500000'
+      RATE_MAX_AGE_SECONDS: '300'
+      BSC_RPC_SETTLEMENT: 'true'
+      COINGECKO_USD_CHECKOUT: 'true'
+    networks:
+      internal: {ipv4_address: 172.28.250.30}
+    depends_on:
+      postgres: {condition: service_healthy}
+      epusdt: {condition: service_healthy}
+      gateway: {condition: service_started}
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/healthz', timeout=3)"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+
+  reconciler:
+    <<: *runtime
+    image: crypto-llm-prod/payment-adapter:local
+    pull_policy: never
+    mem_limit: 160m
+    command: [python, -m, app.reconcile_loop]
+    environment:
+      <<: *payment
+      ADAPTER_PG_DSN: postgresql://postgres:${POSTGRES_PASSWORD:?required}@postgres:5432/adapter
+      NEW_API_BASE_URL: http://new-api:3000
+      NEW_API_ADMIN_USERNAME: ${NEW_API_ADMIN_USERNAME:?required}
+      NEW_API_ADMIN_PASSWORD: ${NEW_API_ADMIN_PASSWORD:?required}
+      TG_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TG_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
+      RECONCILE_INTERVAL_SECONDS: '86400'
+      REPORT_DIR: /reports
+    volumes:
+      - reports:/reports
+      - ./scripts:/app/scripts:ro
+    depends_on:
+      payment-adapter: {condition: service_healthy}
+      new-api: {condition: service_healthy}
+    healthcheck:
+      test: [CMD, python, -c, "import os,time,json,sys; p='/reports/reconcile_heartbeat.json'; sys.exit(not(time.time()-os.stat(p).st_mtime<172800 and json.load(open(p))['status']=='ok'))"]
+      interval: 300s
+      timeout: 10s
+      retries: 3
+
+  gateway:
+    <<: *runtime
+    image: caddy:2-alpine
+    mem_limit: 96m
+    ports: ['3000:3000', '18000:8000']
+    volumes: [./deploy/prod/Caddyfile:/etc/caddy/Caddyfile:ro]
+    networks:
+      internal: {ipv4_address: 172.28.250.10}
+    depends_on:
+      new-api: {condition: service_started}
+      epusdt: {condition: service_started}
+    healthcheck:
+      test: [CMD, wget, -qO, /dev/null, 'http://127.0.0.1:3000/api/status']
+      interval: 30s
+      timeout: 5s
+      retries: 5
+
+  supply-db-init:
+    build: ./supply-chain-sidecar
+    restart: 'no'
+    networks: [internal]
+    user: '65532:65532'
+    depends_on:
+      postgres: {condition: service_healthy}
+    environment:
+      PGPASSWORD: ${POSTGRES_PASSWORD:?required}
+      SUPPLY_DB_PASSWORD: ${SUPPLY_DB_PASSWORD:?required}
+    volumes:
+      - ./deploy/prod/init_supply.py:/init_supply.py:ro
+    command: [python, -I, /init_supply.py]
+
+  supply-state-init:
+    image: postgres:16-alpine
+    restart: 'no'
+    network_mode: none
+    user: '0:0'
+    entrypoint: [sh, -ec]
+    command: ['chmod 700 /state && chown 65532:65532 /state']
+    volumes: [supply-managed-state:/state]
+
+  supply-controller:
+    <<: *runtime
+    build: ./supply-chain-sidecar
+    mem_limit: 288m
+    user: '65532:65532'
+    networks: [internal, supply]
+    ports: ['127.0.0.1:8088:8088']
+    working_dir: /supply
+    command: [uvicorn, manager.app:app, --host, 0.0.0.0, --port, '8088', --no-access-log]
+    environment:
+      <<: *supply
+      SUPPLY_DATABASE_URL: postgresql://supply:${SUPPLY_DB_PASSWORD:?required}@postgres:5432/supply
+      SUPPLY_ADMIN_TOKEN: ${SUPPLY_ADMIN_TOKEN:?required}
+    depends_on:
+      supply-db-init: {condition: service_completed_successfully}
+      supply-state-init: {condition: service_completed_successfully}
+    volumes: [supply-managed-state:/supply/state]
+
+  litellm:
+    <<: *runtime
+    image: ghcr.io/berriai/litellm:main-stable
+    mem_limit: 1408m
+    user: '65532:65532'
+    working_dir: /opt/supply
+    # managed_runtime 固定启动两个私有 worker。
+    entrypoint: [python, -m, managed_runtime]
+    stop_grace_period: 2m
+    networks: [internal, supply]
+    environment:
+      <<: *supply
+      LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:?required}
+    depends_on:
+      supply-state-init: {condition: service_completed_successfully}
+      supply-redis: {condition: service_healthy}
+      supply-controller: {condition: service_started}
+    volumes:
+      - ./supply-chain-sidecar/managed_runtime:/opt/supply/managed_runtime:ro
+      - ./supply-chain-sidecar/controller:/opt/supply/controller:ro
+      - supply-managed-state:/supply/state
+    healthcheck:
+      test: [CMD, python, -B, -m, managed_runtime.health]
+      interval: 10s
+      start_period: 90s
+      timeout: 5s
+      retries: 6

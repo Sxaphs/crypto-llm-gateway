@@ -1,10 +1,10 @@
 # crypto-llm-mvp 部署底座
 #
-# 服务：postgres / redis / new-api / epusdt / payment-adapter / reconciler / gateway(Caddy)
+# 服务：postgres / redis / new-api / videobridge-adapter / epusdt / payment-adapter / reconciler / gateway(Caddy)
 # - 只 gateway 对外 80/443；PG 仅绑定 127.0.0.1:15432，Redis 不暴露宿主端口
 # - 全部 UTC、restart、健康检查、命名卷持久化
-# - 内部网络固定 subnet 172.30.250.0/24
-#   gateway=172.30.250.10  epusdt=172.30.250.20  payment-adapter=172.30.250.30  new-api=172.30.250.40
+# - 内部网络固定 subnet 172.28.250.0/24
+#   gateway=172.28.250.10  epusdt=172.28.250.20  payment-adapter=172.28.250.30  new-api=172.28.250.40
 #
 # 前置：复制 .env.example 为 .env 并填好所有 CHANGE_ME 项；强烈建议用 ./start.sh（或 start.ps1）引导。
 # 说明：
@@ -19,8 +19,8 @@ networks:
     driver: bridge
     ipam:
       config:
-        - subnet: 172.30.250.0/24
-          gateway: 172.30.250.1
+        - subnet: 172.28.250.0/24
+          gateway: 172.28.250.1
 
 volumes:
   postgres-data:
@@ -153,7 +153,7 @@ services:
       SESSION_COOKIE_TRUSTED_URL: https://${SITE_DOMAIN},https://${NEW_API_ADMIN_DOMAIN}
       ERROR_LOG_ENABLED: "true"
       BATCH_UPDATE_ENABLED: "true"
-      TRUSTED_PROXIES: 172.30.250.10
+      TRUSTED_PROXIES: 172.28.250.10
       EPAY_HMAC_KEY: ${EPAY_HMAC_KEY}
       EPAY_EXACT_QUOTA_ENABLED: "true"
       NODE_NAME: new-api-node-1
@@ -162,7 +162,7 @@ services:
       - new-api-logs:/app/logs
     networks:
       internal:
-        ipv4_address: 172.30.250.40
+        ipv4_address: 172.28.250.40
     depends_on:
       postgres:
         condition: service_healthy
@@ -174,6 +174,23 @@ services:
       timeout: 10s
       retries: 5
       start_period: 30s
+
+  videobridge-adapter:
+    image: ${VIDEO_BRIDGE_ADAPTER_IMAGE:-crypto-llm-mvp/videobridge-adapter:local}
+    build:
+      context: ./videobridge-adapter
+    restart: unless-stopped
+    environment:
+      TZ: UTC
+    networks:
+      - internal
+    # 仅供容器内网访问，不暴露宿主端口。
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8081/healthz', timeout=3)\" || exit 1"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
 
   epusdt:
     image: ${EPUSDT_IMAGE:-crypto-llm-mvp/epusdt:v2.0.0-pg-fix}
@@ -196,7 +213,7 @@ services:
       - epusdt-data:/data
     networks:
       internal:
-        ipv4_address: 172.30.250.20
+        ipv4_address: 172.28.250.20
     depends_on:
       postgres:
         condition: service_healthy
@@ -219,7 +236,7 @@ services:
       NEW_API_DATABASE_URL: postgresql+psycopg://postgres:${POSTGRES_PASSWORD}@postgres:5432/new_api
       EPUSDT_BASE_URL: http://epusdt:8000
       NEW_API_NOTIFY_URL: http://gateway/api/user/epay/notify
-      EPUSDT_CONTAINER_IP: 172.30.250.20
+      EPUSDT_CONTAINER_IP: 172.28.250.20
       EPAY_PID: ${GMPAY_PID}
       EPAY_MD5_KEY: ${EPAY_MD5_KEY}
       GMPAY_PID: ${GMPAY_PID}
@@ -235,7 +252,7 @@ services:
       USDC_POLYGON_CONTRACT: ${USDC_POLYGON_CONTRACT}
     networks:
       internal:
-        ipv4_address: 172.30.250.30
+        ipv4_address: 172.28.250.30
     depends_on:
       postgres:
         condition: service_healthy
@@ -308,7 +325,7 @@ services:
       - "443:443"
     networks:
       internal:
-        ipv4_address: 172.30.250.10
+        ipv4_address: 172.28.250.10
     depends_on:
       new-api:
         condition: service_started

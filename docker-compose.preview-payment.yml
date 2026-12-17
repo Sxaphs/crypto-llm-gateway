@@ -1,0 +1,37 @@
+# 仅限本机 13003。与 docker-compose.yml 组合，只启动 payment-adapter 和 preview-checkout。
+volumes:
+  preview-data:
+    external: true
+    name: pricing-check_preview
+services:
+  payment-adapter:
+    image: crypto-llm-mvp/payment-adapter:gecko-qa
+    environment:
+      DATABASE_URL: postgresql+psycopg://postgres:${POSTGRES_PASSWORD:?required}@postgres:5432/adapter_preview
+      NEW_API_DATABASE_URL: sqlite:///file:/preview/test.db?mode=ro&uri=true
+      NEW_API_NOTIFY_URL: http://preview-checkout/api/user/epay/notify
+      BSC_RPC_SETTLEMENT: 'true'
+      COINGECKO_USD_CHECKOUT: 'true'
+      PUBLIC_BASE_URL: http://127.0.0.1:13003
+    volumes:
+      - preview-data:/preview:ro
+  preview-init:
+    profiles: [init]
+    image: crypto-llm-mvp/payment-adapter:bsc-qa
+    network_mode: none
+    user: '0:0'
+    environment:
+      EPAY_PID: ${GMPAY_PID:?required}
+      EPAY_MD5_KEY: ${EPAY_MD5_KEY:?required}
+      EPAY_HMAC_KEY: ${EPAY_HMAC_KEY:?required}
+    volumes:
+      - preview-data:/setup
+      - ./scripts/configure_preview_payment.py:/init_payment.py:ro
+    command: [python, -B, /init_payment.py]
+  preview-checkout:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    networks: [internal]
+    ports: ['127.0.0.1:13005:13005']
+    volumes:
+      - ./gateway/Caddyfile.preview-payment:/etc/caddy/Caddyfile:ro
