@@ -1,6 +1,6 @@
 # hiflow Seedance 接入与页面测试
 
-本文记录 hiflowt.ai 接入本项目的实际配置、模型映射、验证方法和公开上传前的检查项。文中不包含 API Key、账号密码、会话令牌或签名视频地址，可以随仓库公开。
+本文记录 video.example.invalid 接入本项目的实际配置、模型映射、验证方法和公开上传前的检查项。文中不包含 API Key、账号密码、会话令牌或签名视频地址，可以随仓库公开。
 
 ## 1. 当前已验证的结果
 
@@ -30,7 +30,7 @@ dreamina-seedance-2-0-fast-260128
 dreamina-seedance-2-0-mini-260615
 ```
 
-官网模型广场：<https://hiflowt.ai/pricing>（需要登录供应商账号）。
+官网模型广场：<https://video.example.invalid/pricing>（需要登录供应商账号）。
 
 本次选择 pro 的原因：官网显示其状态为 100%，fast 卡片当时没有可用状态。实际可用性会变化，配置前应重新检查。
 
@@ -41,7 +41,7 @@ dreamina-seedance-2-0-mini-260615
 | 字段 | 配置 |
 |---|---|
 | 渠道类型 | Doubao / 火山方舟（type 54） |
-| Base URL | `https://hiflowt.ai` |
+| Base URL | `https://video.example.invalid` |
 | API Key | 在页面中填写，不写入本文 |
 | 分组 | `default` |
 | 本站模型 | `doubao-seedance-2-0-260128` |
@@ -142,7 +142,7 @@ go test ./controller
 
 | 字段 | 配置 |
 |---|---|
-| Base URL | `https://hiflowt.ai` |
+| Base URL | `https://video.example.invalid` |
 | 模型 | `gemini-3.5-flash` |
 | 分组 | `default` |
 | 状态 | **禁用** |
