@@ -77,6 +77,26 @@ class PaymentOrder(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
 
     rate_snapshot: Mapped[RateSnapshot | None] = relationship(back_populates="payment_order")
+    checkout: Mapped[CheckoutQuote | None] = relationship()
+
+    @property
+    def cashier_amount(self) -> Decimal:
+        return self.checkout.requested_usdt if self.checkout else self.money_cny
+
+    @property
+    def cashier_currency(self) -> str:
+        return 'usdt' if self.checkout else 'cny'
+
+
+class CheckoutQuote(Base):
+    """Order-time quote, separate from the immutable confirmation-time RateSnapshot."""
+    __tablename__ = 'checkout_quotes'
+    payment_order_id: Mapped[int] = mapped_column(ForeignKey('payment_orders.id'), primary_key=True)
+    requested_usd: Mapped[Decimal] = mapped_column(MONEY)
+    requested_usdt: Mapped[Decimal] = mapped_column(MONEY)
+    usd_per_token: Mapped[Decimal] = mapped_column(RATE)
+    observed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    source: Mapped[str] = mapped_column(Text)
 
 
 class CallbackEvent(Base):

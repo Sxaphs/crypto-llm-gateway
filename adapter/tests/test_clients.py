@@ -14,6 +14,21 @@ def envelope(data):
     return {"status_code": 200, "message": "success", "data": data, "request_id": "test"}
 
 
+@pytest.mark.parametrize('code,expected', [(10014, '10014'), ('private-detail', 'unknown')])
+def test_create_logs_only_status(settings, caplog, code, expected):
+    def handler(request):
+        return httpx.Response(400, json={'status_code': code, 'message': 'private-detail'})
+
+    client = EpusdtClient(settings, transport=httpx.MockTransport(handler))
+    try:
+        with pytest.raises(UpstreamError):
+            client.create_transaction({'order_id': 'private-order'})
+        assert f'GMpay create http=400 business={expected}' in caplog.text
+        assert 'private-detail' not in caplog.text and 'private-order' not in caplog.text
+    finally:
+        client.close()
+
+
 def test_epusdt_client_uses_official_admin_order_and_rate_routes(settings):
     calls = []
     now = datetime.now(timezone.utc).isoformat()

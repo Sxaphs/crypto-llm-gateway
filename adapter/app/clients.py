@@ -90,7 +90,18 @@ class EpusdtClient:
         data["signature"] = gmpay_hmac(data, self.settings.gmpay_secret_key)
         try:
             response = self.http.post("/payments/gmpay/v1/order/create-transaction", data=data)
-            result = _response_data(response)
+            try:
+                result = _response_data(response)
+            except UpstreamError:
+                import logging
+                try:
+                    code = _json_response(response).get('status_code')
+                except UpstreamError:
+                    code = None
+                # Never log a gateway body, merchant fields or payment URL.
+                safe = str(code) if isinstance(code, Decimal) and 10000 <= code <= 19999 and code.as_tuple().exponent == 0 else 'unknown'
+                logging.getLogger(__name__).warning('GMpay create http=%d business=%s', response.status_code, safe)
+                raise
         except (httpx.HTTPError, UpstreamError) as exc:
             raise UpstreamError("epusdt order creation failed") from exc
         if not isinstance(result, dict):

@@ -40,9 +40,10 @@ class NewAPIReadonly:
     def __init__(self, url: str) -> None:
         self.engine = create_engine(url, pool_pre_ping=True)
 
-    def get_pending_top_up(self, trade_no: str) -> dict | None:
+    def get_pending_top_up(self, trade_no: str, *, include_amount: bool = False) -> dict | None:
+        amount_column = 't.amount AS amount, ' if include_amount else ''
         query = text(
-            "SELECT t.id AS top_up_id, t.user_id AS user_id, t.money AS money, "
+            f"SELECT t.id AS top_up_id, t.user_id AS user_id, t.money AS money, {amount_column}"
             "t.status AS status, t.payment_method AS payment_method, "
             "t.payment_provider AS payment_provider, u.email AS email "
             "FROM top_ups AS t JOIN users AS u ON u.id = t.user_id "

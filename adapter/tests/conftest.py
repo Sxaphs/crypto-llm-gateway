@@ -3,6 +3,9 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from decimal import Decimal
 
+from secrets import token_hex
+from payment_keys import EPAY_KEY, GMPAY_KEY
+
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
@@ -17,15 +20,15 @@ def settings(tmp_path) -> Settings:
     return Settings(
         database_url=f"sqlite:///{tmp_path / 'adapter.db'}",
         new_api_database_url=f"sqlite:///{tmp_path / 'new-api.db'}",
-        epay_md5_key="epay-md5-test-key",
-        gmpay_secret_key="gmpay-test-key",
-        epay_hmac_key="new-api-hmac-test-key",
+        epay_md5_key=EPAY_KEY,
+        gmpay_secret_key=GMPAY_KEY,
+        epay_hmac_key=token_hex(32),
         gmpay_pid="1000",
         epay_pid="1000",
         epusdt_container_ip="testclient",
         epusdt_base_url="http://epusdt:8080",
         epusdt_admin_username="admin",
-        epusdt_admin_password="admin-password",
+        epusdt_admin_password=token_hex(32),
         new_api_notify_url="http://new-api/api/user/epay/notify",
         quota_per_usd=Decimal("500000"),
         notify_background_retry=False,

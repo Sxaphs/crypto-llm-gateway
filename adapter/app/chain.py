@@ -11,13 +11,18 @@ from .config import Settings
 
 TRON_USDT_CONTRACT = "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t"
 ETHEREUM_USDC_CONTRACT = "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48"
-TOKEN_DECIMALS = 6
+ETHEREUM_USDT_CONTRACT = "0xdAC17F958D2ee523a2206206994597C13D831ec7"
+BSC_USDT_CONTRACT = "0x55d398326f99059fF775485246999027B3197955"
 
 
-def _atomic_amount(actual_amount: Decimal) -> str:
-    atomic = actual_amount * (Decimal(10) ** TOKEN_DECIMALS)
-    if not atomic.is_finite() or atomic <= 0 or atomic != atomic.to_integral_value():
-        raise UpstreamError("actual_amount cannot be represented exactly at six decimals")
+def _atomic_amount(actual_amount: Decimal, decimals: int = 6) -> str:
+    if not actual_amount.is_finite() or actual_amount <= 0 or actual_amount.adjusted() + decimals >= 78:
+        raise UpstreamError("invalid chain amount")
+    # Shift the exponent without rounding under the default Decimal context.
+    _, digits, exponent = actual_amount.as_tuple()
+    atomic = Decimal((0, digits, exponent + decimals))
+    if atomic != atomic.to_integral_value():
+        raise UpstreamError(f"actual_amount exceeds {decimals} decimals")
     return str(int(atomic))
 
 
@@ -61,16 +66,24 @@ class ChainClient:
         tx_hash: str,
         actual_amount: Decimal,
     ) -> str:
-        expected_value = _atomic_amount(actual_amount)
-        if token.lower() == "usdt" and network.lower() == "tron":
-            return self._tron_payer(receive_address, tx_hash, expected_value)
-        if token.lower() == "usdc" and network.lower() == "ethereum":
-            return self._evm_payer(1, ETHEREUM_USDC_CONTRACT, receive_address, tx_hash, expected_value)
-        if token.lower() == "usdc" and network.lower() == "polygon":
-            return self._evm_payer(
-                137, self.settings.usdc_polygon_contract, receive_address, tx_hash, expected_value
-            )
-        raise UpstreamError("unsupported chain/token for payer lookup")
+        pair = (token.lower(), network.lower())
+        if pair == ("usdt", "tron"):
+            return self._tron_payer(receive_address, tx_hash, _atomic_amount(actual_amount))
+        routes = {
+            ("usdt", "ethereum"): (1, ETHEREUM_USDT_CONTRACT, 6),
+            ("usdt", "bsc"): (56, BSC_USDT_CONTRACT, 18),
+            # Keep historical callbacks verifiable, independent of the submit allowlist.
+            ("usdc", "ethereum"): (1, ETHEREUM_USDC_CONTRACT, 6),
+            ("usdc", "polygon"): (137, self.settings.usdc_polygon_contract, 6),
+        }
+        if pair not in routes:
+            raise UpstreamError("unsupported chain/token for payer lookup")
+        chain_id, contract, decimals = routes[pair]
+        if chain_id == 56 and self.settings.bsc_rpc_settlement:
+            from .bsc import verify
+            return verify(self.http, contract, receive_address, tx_hash, _atomic_amount(actual_amount, decimals))
+        return self._evm_payer(chain_id, contract, receive_address, tx_hash,
+                               _atomic_amount(actual_amount, decimals), decimals)
 
     def _tron_payer(self, receive_address: str, tx_hash: str, expected_value: str) -> str:
         headers = {}
@@ -93,12 +106,13 @@ class ChainClient:
             token_info = row.get("token_info")
             contract_matches = isinstance(token_info, dict) and str(
                 token_info.get("address", "")
-            ).lower() == TRON_USDT_CONTRACT.lower()
+            ) == TRON_USDT_CONTRACT
             if (
                 row.get("transaction_id") == tx_hash
                 and row.get("to") == receive_address
                 and str(row.get("value", "")) == expected_value
-                and contract_matches
+                and contract_matches and str(token_info.get("decimals", 6)) == "6"
+                and row.get("confirmed", True) is True
             ):
                 matches.append(row)
         return _single_match(rows, matches)["from"].strip()
@@ -110,9 +124,11 @@ class ChainClient:
         receive_address: str,
         tx_hash: str,
         expected_value: str,
+        decimals: int,
     ) -> str:
         params = {
             "chainid": str(chain_id),
+            "contractaddress": contract,
             "module": "account",
             "action": "tokentx",
             "address": receive_address,
@@ -135,6 +151,8 @@ class ChainClient:
             and str(row.get("contractAddress", "")).lower() == contract.lower()
             and str(row.get("to", "")).lower() == receive_address.lower()
             and str(row.get("value", "")) == expected_value
-            and str(row.get("tokenDecimal", "")) == str(TOKEN_DECIMALS)
+            and str(row.get("tokenDecimal", "")) == str(decimals)
+            and str(row.get("confirmations", "1")).isdigit()
+            and int(row.get("confirmations", 1)) > 0
         ]
         return _single_match(rows, matches)["from"].strip()

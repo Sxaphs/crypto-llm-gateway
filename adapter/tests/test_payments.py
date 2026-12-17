@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 from decimal import Decimal
 
 import pytest
+from payment_keys import EPAY_KEY, GMPAY_KEY
 from sqlalchemy import select
 
 from app.clients import UpstreamError
@@ -28,7 +29,7 @@ def submit_params(sign: bool = True) -> dict[str, str]:
         "sign_type": "MD5",
     }
     if sign:
-        params["sign"] = epay_md5(params, "epay-md5-test-key")
+        params["sign"] = epay_md5(params, EPAY_KEY)
     return params
 
 
@@ -44,7 +45,7 @@ def make_callback() -> dict:
         "block_transaction_id": "tx-abc-123",
         "status": 2,
     }
-    payload["signature"] = gmpay_hmac(payload, "gmpay-test-key")
+    payload["signature"] = gmpay_hmac(payload, GMPAY_KEY)
     return payload
 
 
@@ -77,7 +78,7 @@ def test_md5_submit_rejects_bad_signature_and_cross_order_money(client, epusdt):
 
     forged = submit_params()
     forged["money"] = "1"
-    forged["sign"] = epay_md5(forged, "epay-md5-test-key")
+    forged["sign"] = epay_md5(forged, EPAY_KEY)
     response = client.post("/crypto-pay/submit.php", data=forged)
     assert response.status_code == 400
     assert "money" in response.json()["detail"]
@@ -145,6 +146,16 @@ def test_non_one_to_one_rate_exact_settlement_and_audit(client, settings, epusdt
     database.dispose()
     assert notifier.last_fields["money"] == Decimal("0.2")
     assert notifier.last_fields["credit_quota"] == 100000
+
+
+def test_gmpay_clock_time():
+    from datetime import datetime, timezone
+    from app.services import _confirmation_time
+    now = datetime(2026, 12, 14, 0, 0, 15, tzinfo=timezone.utc)
+    for clock, day in [('00:00:10', 14), ('23:59:59', 13)]:
+        stamp, source = _confirmation_time({'updated_at': clock}, now)
+        assert stamp.day == day and stamp.strftime('%H:%M:%S') == clock
+        assert stamp.tzinfo == timezone.utc and source == 'epusdt.updated_at'
 
 
 def test_missing_epusdt_confirmation_time_uses_callback_receipt(client, settings, epusdt):
@@ -230,7 +241,7 @@ def test_callback_json_decimal_canonicalization(client):
     create_order(client)
     unsigned = make_callback()
     del unsigned["signature"]
-    signature = gmpay_hmac(unsigned, "gmpay-test-key")
+    signature = gmpay_hmac(unsigned, GMPAY_KEY)
     raw = (
         '{"pid":"1000","trade_id":"TRADE-001","order_id":"ORDER-001",'
         '"amount":100.00,"actual_amount":10.0000,"receive_address":"TReceiveAddress",'

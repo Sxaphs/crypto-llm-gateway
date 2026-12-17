@@ -9,18 +9,18 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
-from .chain import ChainClient
+from .chain import ChainClient, _atomic_amount
 from .clients import EpusdtClient, NewAPINotifier, NotificationError, UpstreamError
 from .config import Settings
 from .db import Database, NewAPIReadonly
-from .models import CallbackEvent, PaymentOrder, RateSnapshot, utcnow
+from .models import CallbackEvent, CheckoutQuote, PaymentOrder, RateSnapshot, utcnow
 
 logger = logging.getLogger(__name__)
 
 ALLOWED_PAYMENT_TYPES = {
     "usdt.tron": ("usdt", "tron"),
-    "usdc.ethereum": ("usdc", "ethereum"),
-    "usdc.polygon": ("usdc", "polygon"),
+    "usdt.bsc": ("usdt", "bsc"),
+    "usdt.ethereum": ("usdt", "ethereum"),
 }
 
 
@@ -88,24 +88,34 @@ def submit_payment(
     epusdt: EpusdtClient,
 ) -> PaymentOrder:
     token_type = params["type"]
+    if token_type not in ALLOWED_PAYMENT_TYPES:
+        raise AdapterError("unsupported payment type")
     token, network = ALLOWED_PAYMENT_TYPES[token_type]
     money = as_decimal(params["money"], "money")
     if money <= 0:
         raise AdapterError("money must be positive")
-    top_up = _validate_new_api_order(new_api.get_pending_top_up(params["out_trade_no"]), params, token_type)
+    top_up = _validate_new_api_order(
+        new_api.get_pending_top_up(params['out_trade_no'], include_amount=settings.coingecko_usd_checkout),
+        params, token_type,
+    )
 
     with database.session() as session:
         existing = session.scalar(
             select(PaymentOrder).where(PaymentOrder.out_trade_no == params["out_trade_no"]).with_for_update()
         )
         if existing is not None:
-            if existing.new_api_user_id != int(top_up["user_id"]) or existing.money_cny != money:
+            if (existing.new_api_user_id != int(top_up["user_id"]) or existing.money_cny != money
+                    or (existing.payment_type, existing.token, existing.network) != (token_type, token, network)):
                 raise OrderConflict("local order does not match New API top-up")
             if existing.payment_url:
                 return existing
             if existing.status == "creating":
                 raise OrderConflict("order creation is already in progress")
             order = existing
+            if order.checkout and utcnow() - order.checkout.observed_at.replace(tzinfo=timezone.utc) > timedelta(seconds=settings.rate_max_age_seconds):
+                raise OrderConflict('Checkout quote expired; create a new order')
+            if settings.coingecko_usd_checkout and not order.checkout:
+                raise OrderConflict('Legacy checkout; create a new order')
             order.status = "creating"
             session.commit()
         else:
@@ -122,6 +132,17 @@ def submit_payment(
                 return_url=params.get("return_url", ""),
                 status="creating",
             )
+            if settings.coingecko_usd_checkout:
+                if token != 'usdt' or money != as_decimal(top_up['amount'], 'USD amount'):
+                    raise OrderConflict('Expected USD checkout at unit price; recreate order')
+                from .bsc import quote as market_quote
+                snapshot = market_quote(settings.rate_max_age_seconds)
+                price = snapshot.rates['usd_per_usdt']
+                due = (money / price).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+                if due <= 0:
+                    raise AdapterError('Below checkout precision')
+                order.checkout = CheckoutQuote(requested_usd=money, requested_usdt=due,
+                    usd_per_token=price, observed_at=snapshot.observed_at, source=snapshot.source)
             session.add(order)
             try:
                 session.commit()
@@ -130,17 +151,21 @@ def submit_payment(
                 existing = session.scalar(
                     select(PaymentOrder).where(PaymentOrder.out_trade_no == params["out_trade_no"])
                 )
-                if existing is not None and existing.payment_url:
+                if (existing is not None and existing.payment_url and existing.money_cny == money
+                        and existing.new_api_user_id == int(top_up["user_id"])
+                        and existing.payment_type == token_type):
                     return existing
                 raise OrderConflict("order was concurrently submitted") from exc
+        currency, amount = order.cashier_currency, order.cashier_amount
 
     fields = {
         "pid": settings.gmpay_pid,
         "order_id": order.out_trade_no,
-        "currency": "cny",
-        "amount": money,
+        "currency": currency,
+        "amount": amount,
         "token": token,
-        "network": network,
+        # GMpay v2 uses binance for BSC; keep the internal ledger key stable.
+        "network": "binance" if network == "bsc" else network,
         "notify_url": "http://payment-adapter:8080/callbacks/gmpay",
         "redirect_url": order.return_url,
         "name": order.name,
@@ -155,7 +180,12 @@ def submit_payment(
             raise UpstreamError("created order_id mismatch")
         if str(created.get("token", "")).lower() != token:
             raise UpstreamError("created token mismatch")
-        if as_decimal(created.get("amount"), "amount") != money or actual_amount <= 0:
+        if _network(created.get("network", network)) != network:
+            raise UpstreamError("created network mismatch")
+        if str(created.get('currency', '')).lower() != currency:
+            raise UpstreamError("created currency mismatch")
+        _atomic_amount(actual_amount, 18 if network == "bsc" else 6)
+        if as_decimal(created.get("amount"), "amount") != amount or actual_amount <= 0:
             raise UpstreamError("created amount mismatch")
     except Exception:
         with database.session() as session:
@@ -179,6 +209,11 @@ def submit_payment(
             return locked
 
 
+def _network(value: Any) -> str:
+    name = str(value).lower()
+    return 'bsc' if name == 'binance' else name
+
+
 def _check_callback_identity(order: PaymentOrder, payload: dict[str, Any], settings: Settings) -> None:
     if as_text(payload["pid"], "pid") != settings.gmpay_pid:
         raise SettlementError("callback pid mismatch")
@@ -188,7 +223,11 @@ def _check_callback_identity(order: PaymentOrder, payload: dict[str, Any], setti
         raise SettlementError("callback order_id mismatch")
     if as_text(payload["token"], "token").lower() != order.token:
         raise SettlementError("callback token mismatch")
-    if as_decimal(payload["amount"], "amount") != order.money_cny:
+    if "network" in payload and _network(as_text(payload["network"], "network")) != order.network:
+        raise SettlementError("callback network mismatch")
+    if order.actual_amount is not None and as_decimal(payload["actual_amount"], "actual_amount") != order.actual_amount:
+        raise SettlementError("callback actual_amount mismatch")
+    if as_decimal(payload["amount"], "amount") != order.cashier_amount:
         raise SettlementError("callback amount mismatch")
 
 
@@ -201,9 +240,9 @@ def _verify_admin_order(
         raise SettlementError("epusdt detail order_id mismatch")
     if as_decimal(detail.get("status"), "detail status") != 2:
         raise SettlementError("epusdt order is not paid")
-    if str(detail.get("currency", "")).lower() != "cny":
+    if str(detail.get('currency', '')).lower() != order.cashier_currency:
         raise SettlementError("epusdt detail currency mismatch")
-    if str(detail.get("network", "")).lower() != order.network:
+    if _network(detail.get("network", "")) != order.network:
         raise SettlementError("epusdt detail network mismatch")
     if as_text(detail.get("token"), "detail token").lower() != order.token:
         raise SettlementError("epusdt detail token mismatch")
@@ -219,7 +258,7 @@ def _verify_admin_order(
         raise SettlementError("epusdt detail receive_address mismatch")
     if as_text(detail.get("block_transaction_id"), "detail block_transaction_id") != tx:
         raise SettlementError("epusdt detail transaction mismatch")
-    if as_decimal(detail.get("amount"), "detail amount") != order.money_cny:
+    if as_decimal(detail.get("amount"), "detail amount") != order.cashier_amount:
         raise SettlementError("epusdt detail amount mismatch")
     if as_decimal(detail.get("actual_amount"), "detail actual_amount") != actual_amount:
         raise SettlementError("epusdt detail actual_amount mismatch")
@@ -237,7 +276,16 @@ def _confirmation_time(detail: dict[str, Any], callback_received_at: datetime) -
         if not isinstance(value, str):
             raise SettlementError(f"epusdt detail {field} is not a timestamp")
         try:
-            parsed = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
+            stamp = value.strip().replace('Z', '+00:00')
+            if field == 'updated_at' and len(stamp) == 8 and stamp.count(':') == 2:
+                # GMpay v2 presents same-day timestamps as HH:MM:SS in server UTC.
+                from datetime import timedelta
+                now = callback_received_at.astimezone(timezone.utc)
+                parsed = datetime.combine(now.date(), datetime.strptime(stamp, '%H:%M:%S').time(), timezone.utc)
+                if parsed > now + timedelta(seconds=30):
+                    parsed -= timedelta(days=1)
+            else:
+                parsed = datetime.fromisoformat(stamp)
         except ValueError as exc:
             raise SettlementError(f"epusdt detail {field} is invalid") from exc
         if parsed.tzinfo is None:
@@ -260,7 +308,13 @@ def _settle_first_callback(
     payer = chain.get_payer(token, order.network, receive_address, tx, actual_amount)
     if not isinstance(payer, str) or not payer.strip():
         raise SettlementError("chain lookup returned no payer address")
-    quote = epusdt.get_fresh_cny_rates()
+    if order.checkout or (order.network == 'bsc' and token == 'usdt' and settings.bsc_rpc_settlement):
+        from .bsc import quote as market_quote
+        quote = market_quote(settings.rate_max_age_seconds)
+        if abs((confirmed_at - quote.observed_at).total_seconds()) > settings.rate_max_age_seconds:
+            raise SettlementError('quote outside confirmation window')
+    else:
+        quote = epusdt.get_fresh_cny_rates()
     now = utcnow()
     age = now - quote.observed_at
     if age > timedelta(seconds=settings.rate_max_age_seconds) or age < timedelta(seconds=-30):
@@ -272,7 +326,9 @@ def _settle_first_callback(
         raise SettlementError("positive token and USD rates are required")
     with localcontext() as context:
         context.prec = 60
-        usd_per_token = usd_per_cny / token_per_cny
+        usd_per_token = quote.rates.get('usd_per_usdt') if token == 'usdt' else None
+        if usd_per_token is None:
+            usd_per_token = usd_per_cny / token_per_cny
         settled_usd = actual_amount * usd_per_token
         credit_quota_decimal = (settled_usd * settings.quota_per_usd).quantize(
             Decimal("1"), rounding=ROUND_HALF_UP

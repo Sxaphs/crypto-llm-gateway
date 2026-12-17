@@ -174,8 +174,6 @@ def create_app(
                 raise AdapterError("sign_type must be MD5")
             if not signatures_equal(epay_md5(params, app.state.settings.epay_md5_key), params["sign"]):
                 return JSONResponse({"detail": "invalid signature"}, status_code=401)
-            if params["type"] not in {"usdt.tron", "usdc.ethereum", "usdc.polygon"}:
-                raise AdapterError("unsupported payment type")
             order = await asyncio.to_thread(
                 submit_payment,
                 params,

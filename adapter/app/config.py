@@ -49,6 +49,8 @@ class Settings:
     log_level: str = "INFO"
     trongrid_api_key: str | None = None
     etherscan_api_key: str | None = None
+    bsc_rpc_settlement: bool = False
+    coingecko_usd_checkout: bool = False
     usdc_polygon_contract: str = "0x3c499c542cEF5E3811e1192ce70d8cC03d5c3359"
 
     def __post_init__(self) -> None:
@@ -95,6 +97,8 @@ class Settings:
             log_level=os.getenv("LOG_LEVEL", "INFO").upper(),
             trongrid_api_key=os.getenv("TRONGRID_API_KEY", "").strip() or None,
             etherscan_api_key=os.getenv("ETHERSCAN_API_KEY", "").strip() or None,
+            bsc_rpc_settlement=_bool("BSC_RPC_SETTLEMENT", False),
+            coingecko_usd_checkout=_bool("COINGECKO_USD_CHECKOUT", False),
             usdc_polygon_contract=(
                 os.getenv("USDC_POLYGON_CONTRACT", "").strip()
                 or "0x3c499c542cEF5E3811e1192ce70d8cC03d5c3359"
