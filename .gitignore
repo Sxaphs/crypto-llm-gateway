@@ -33,3 +33,29 @@ acceptance/evidence/
 
 # 对账报告
 reports/
+
+# 本地上游验收
+/.probe.local.env
+/.probe.local.env.env
+/probe_report_claude_fable_5_2.md
+/.probe-run/
+.probe.4keys.env
+.probe.4keys.env.env
+probe_report_*.md
+
+*.env
+*.env.*
+!*.env.example
+!.env.example
+.probe*
+*.xlsx
+*.sqlite*
+*.db
+*.pem
+*.key
+*.report.json
+scout-reports/
+acceptance/*.csv
+acceptance/*.txt
+**/vendor-claude-*.json
+**/claude-rates-*.json

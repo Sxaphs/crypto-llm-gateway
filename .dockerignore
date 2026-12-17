@@ -1,27 +1,27 @@
-# 根构建上下文排除清单。
-# new-api 的 build context 为项目根 `.`（dockerfile: new-api/Dockerfile），
-# 必须保留 new-api/ 与 patches/（Dockerfile 内 COPY patches 依赖），不得排除。
-# payment-adapter 仍以 ./adapter 为独立 context，使用 adapter/ 自有 .dockerignore。
-
-.git
-.gitignore
-.dockerignore
-.env
-.env.*
-.cache/
-gateway/
-db/
-adapter/
-scripts/
-acceptance/
-reports/
-output/
-logs/
-*.log
-*.md
-.idea/
-.vscode/
-.venv/
-__pycache__/
-.pytest_cache/
-*.pyc
+# 根上下文仅供 New API 与 GMpay 镜像。其他服务使用各自独立的构建目录。
+**
+!new-api/
+!new-api/Dockerfile
+!new-api/supply.go
+!new-api/trial-pack.go
+!new-api/trial-pack.tsx
+!new-api/connection-guide.tsx
+!new-api/business-access.tsx
+!epusdt/
+!epusdt/Dockerfile
+!patches/
+!patches/new-api/
+!patches/new-api/*.patch
+!patches/epusdt/
+!patches/epusdt/*.patch
+!supply-chain-sidecar/
+!supply-chain-sidecar/manager/
+!supply-chain-sidecar/manager/index.html
+**/.env*
+**/*.env
+**/.probe*
+**/.git
+**/.cache
+**/.venv
+**/__pycache__
+**/*.log
