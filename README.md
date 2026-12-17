@@ -1,12 +1,10 @@
-# Crypto LLM API MVP
+# Crypto LLM Gateway
 
-基于 **QuantumNous/new-api** 与 **GMWalletApp/epusdt (GM Pay)** 的纯 Crypto 收款中转站。流程为：邮箱验证码注册 → USDT/USDC 充值 → 创建 API 令牌 → OpenAI 兼容接口 / Seedance 视频 → 按量扣额度。
+New API 管理用户、令牌和按量计费，LiteLLM 负责模型路由，GM Pay 处理链上充值。Stripe 沙盒独立运行，默认关闭。
 
-不包含 KYC、法币通道、提现、退款、分销或白标功能。epusdt 只需要观察钱包地址，不需要私钥或助记词。
+部署前替换 `gateway.example`、网段和价格配置。密钥通过环境变量传入。GM Pay 只需收款地址，无需钱包私钥或助记词。
 
-**第一次部署请直接阅读：[傻瓜式新手部署与使用指南](docs/新手部署与使用指南.md)。** 其中包含 Windows/Docker/WSL、代理、本地域名、证书、管理员、收款地址、GMPay、充值、API 池、验收和常见报错的逐步操作。
-
-hiflow 的 Seedance 模型映射、真实视频验收、页面测试补丁及文本渠道权限说明见：[hiflow Seedance 接入与测试](docs/hiflow-seedance接入与测试.md)。
+[部署指南](docs/新手部署与使用指南.md) · [模型路由](supply-chain-sidecar/README.md) · [Seedance 接入](docs/hiflow-seedance接入与测试.md)
 
 ## 架构
 
@@ -108,7 +106,7 @@ base 模式只启动 PostgreSQL、Redis、New API、epusdt 和 gateway，允许 
 2. **钱包**：分别添加 `.env` 中的三个观察地址并启用。不要提交私钥。
 3. **RPC**：TRON 节点配置 TronGrid API Key；Ethereum/Polygon 配置稳定的 WSS RPC，并执行健康检查。
 4. **汇率**：设置 `rate.mode=auto`，`rate.api_url` 为可靠的外部源，`rate.cache_ttl_seconds=300`。默认记录值见 `EPUSDT_RATE_API_URL`；生产建议换成有 SLA 的付费源。执行手动刷新，确认 CNY 快照同时含 `usd/usdt/usdc` 且时间新鲜。
-5. **API Key**：创建 GMPay API Key，回填 `GMPAY_PID/GMPAY_SECRET_KEY`；IP 白名单设为 adapter `172.30.250.30`。
+5. **API Key**：创建 GMPay API Key，回填 `GMPAY_PID/GMPAY_SECRET_KEY`；IP 白名单设为 adapter `172.28.250.30`。
 6. **通知**：创建 Telegram notification channel，启用支付成功、过期和日报事件。
 
 ## 4. 初始化 New API 并全量启动
@@ -157,19 +155,15 @@ python scripts/reconcile.py
 
 检查内容包括：三方订单状态、email、收/付款地址、tx hash、代币合约、实际金额、确认时汇率、精确 quota、重复记录，以及配置钱包上的无订单链上入账。差异写 JSON/CSV 并发送 Telegram。脚本不自动补单、不改余额。
 
-## T5 验收
+## 集成测试
 
-详见 `acceptance/README.md`。典型命令：
+下面的命令会重启服务。链上付款需手动转账，模型调用可能产生费用。
 
 ```bash
 python scripts/acceptance.py --all --payment-timeout 900 --restart
 ```
 
-也可逐项使用 `--only email_register|order_payment|openai_chat|seedance_video|epusdt_resend_callback|restart|reconcile`。真实链上付款需要人工从测试钱包发起；脚本会打印收银台和收款地址，不会伪造付款。
-
-证据写 `acceptance/evidence/`，状态写 `acceptance/status.json`。只有真实检查成功才写 PASS；缺凭据为 BLOCKED，失败为 FAIL。
-
-**当前交付状态：七项均为 NOT RUN。** 本工作环境没有 Docker 守护进程、真实钱包付款、SMTP 和上游密钥，因此没有生成虚假的通过截图或日志。adapter 的本地 mock 单元测试通过不代表真实 T5 已通过。
+用 `--only` 指定[单项测试](acceptance/README.md)。测试记录保存在 `acceptance/evidence/`，结果见 `acceptance/status.json`。
 
 ## 常用运维
 
