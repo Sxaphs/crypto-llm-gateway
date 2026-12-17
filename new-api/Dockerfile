@@ -15,6 +15,31 @@ RUN git apply --check --whitespace=error-all /tmp/exact-gmpay-settlement.patch \
     && git apply --whitespace=error-all /tmp/exact-gmpay-settlement.patch \
     && git apply --check --whitespace=error-all /tmp/doubao-channel-video-test.patch \
     && git apply --whitespace=error-all /tmp/doubao-channel-video-test.patch
+COPY patches/new-api/0003-admin-trial-key.patch /tmp/admin-trial-key.patch
+RUN git apply --check --whitespace=error-all /tmp/admin-trial-key.patch \
+    && git apply --whitespace=error-all /tmp/admin-trial-key.patch
+
+COPY new-api/supply.go /src/router/supply.go
+COPY supply-chain-sidecar/manager/index.html /src/web/src/features/channels/supply.html
+COPY patches/new-api/0004-supply-workspace.patch /tmp/workspace.patch
+RUN git apply --recount --whitespace=error-all /tmp/workspace.patch
+COPY new-api/connection-guide.tsx /src/web/src/features/keys/components/connection-guide.tsx
+COPY patches/new-api/0005-key-connection.patch /tmp/key-connection.patch
+RUN git apply --whitespace=error-all /tmp/key-connection.patch
+COPY new-api/business-access.tsx /src/web/src/features/users/components/business-access.tsx
+COPY patches/new-api/0006-business-access.patch /tmp/business-access.patch
+RUN git apply --recount --whitespace=error-all /tmp/business-access.patch
+COPY patches/new-api/0007-site-mode.patch /tmp/site-mode.patch
+RUN git apply --recount --whitespace=error-all /tmp/site-mode.patch
+COPY patches/new-api/0008-copy-trial.patch /tmp/copy-trial.patch
+RUN git apply --recount --whitespace=error-all /tmp/copy-trial.patch
+COPY new-api/trial-pack.go /src/router/trial_pack.go
+COPY new-api/trial-pack.tsx /src/web/src/features/keys/components/trial-pack.tsx
+COPY patches/new-api/0009-trial-pack.patch /tmp/trial-pack.patch
+RUN git apply --recount --whitespace=error-all /tmp/trial-pack.patch
+ARG LOCAL_STRIPE=0
+COPY patches/new-api/0010-local-stripe.patch /tmp/local-stripe.patch
+RUN if [ "$LOCAL_STRIPE" = 1 ]; then git apply --recount --whitespace=error-all /tmp/local-stripe.patch; fi
 
 # The following stages mirror the upstream v1.0.0-rc.49 Dockerfile.
 FROM oven/bun:1.4.4@sha256:1d22548f177f4ff38e0c15baa3c2c46c6c2060ba2d1bc573bb4720b407548f1d AS builder
@@ -23,6 +48,7 @@ WORKDIR /build/web
 COPY --from=source /src/web/package.json /src/web/bun.lock ./
 RUN bun install --frozen-lockfile
 COPY --from=source /src/web/ ./
+RUN bun -e 'const p="src/features/channels/supply"; await Bun.write(p+".ts", "export default "+JSON.stringify(await Bun.file(p+".html").text()))'
 COPY --from=source /src/VERSION /build/VERSION
 RUN DISABLE_ESLINT_PLUGIN='true' VITE_REACT_APP_VERSION=$(cat /build/VERSION) bun run build
 
